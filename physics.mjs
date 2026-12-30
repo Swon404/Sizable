@@ -17,7 +17,7 @@ export function overlaps(a, b) {
 export function start(index) {
   const room = rooms[index];
   return {
-    index, room, opened: false, finished: false, through: null, choices: null,
+    index, room, width: room.width ?? roomWidth, opened: false, finished: false, through: null, choices: null,
     movable: room.movable ? { ...room.movable } : null,
     platforms: (room.platforms || []).map(platform => ({ ...platform, contact: 0, absent: 0 })),
     elapsed: 0, gateTime: 0, gatePending: false, platePressed: false, flash: 0,
@@ -45,7 +45,7 @@ function fitPush(state, shape, direction, blocks) {
   if (direction === 'up') moved.y = shape.y - block.h;
   if (direction === 'right') moved.x = shape.x + shape.w;
   if (direction === 'left') moved.x = shape.x - block.w;
-  return fits(moved, blocks) ? moved : null;
+  return fits(moved, blocks, state.width) ? moved : null;
 }
 
 function setGate(state, opened) {
@@ -56,8 +56,8 @@ function setGate(state, opened) {
   return true;
 }
 
-function fits(candidate, blocks) {
-  return candidate.x >= -epsilon && candidate.x + candidate.w <= roomWidth + epsilon &&
+function fits(candidate, blocks, width) {
+  return candidate.x >= -epsilon && candidate.x + candidate.w <= width + epsilon &&
     candidate.y >= -epsilon && !blocks.some(block => overlaps(candidate, block));
 }
 
@@ -83,8 +83,8 @@ function prepareChoices(state) {
   const below = { ...player, x, y: button.y - height, h: height };
   const blocks = solids(state, false);
   state.choices = {
-    top: fits(top, blocks) ? top : null,
-    below: fits(below, blocks) ? below : null,
+    top: fits(top, blocks, state.width) ? top : null,
+    below: fits(below, blocks, state.width) ? below : null,
   };
   return 'Choose where to shrink.';
 }
@@ -119,7 +119,7 @@ function resizeTo(state, axis, target) {
   const pushDirection = axis === 'height' ? 'up' : state.movable?.x < player.x ? 'left' : 'right';
   const canResizeTo = amount => {
     const shape = candidate(amount);
-    return fits(shape, blocks) && (!state.movable || fitPush(state, shape, pushDirection, blocks));
+    return fits(shape, blocks, state.width) && (!state.movable || fitPush(state, shape, pushDirection, blocks));
   };
   let achieved = size;
   if (!canResizeTo(size)) {
@@ -236,7 +236,7 @@ export function tick(state, movement, jump, dt) {
   state.flash = Math.max(0, state.flash - dt);
   advanceLogs(state, dt);
   let blocks = solids(state, state.through, false);
-  const horizontal = { ...player, x: Math.min(roomWidth - player.w, Math.max(0, player.x + movement * speed * dt)) };
+  const horizontal = { ...player, x: Math.min(state.width - player.w, Math.max(0, player.x + movement * speed * dt)) };
   if (!state.through) {
     for (const block of blocks) {
       if (overlaps(horizontal, block)) horizontal.x = movement < 0 ? block.x + block.w : block.x - player.w;

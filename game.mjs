@@ -201,13 +201,13 @@ function updateLandscape() {
 function fitRoomView() {
   const landscape = playSurface.hasAttribute('data-landscape');
   const resolution = Math.min(window.devicePixelRatio || 1, 2);
-  const width = landscape ? Math.round(canvas.clientWidth * resolution) : roomWidth;
+  const width = landscape ? Math.round(canvas.clientWidth * resolution) : state.width;
   const height = landscape ? Math.round(canvas.clientHeight * resolution) : roomHeight;
-  if (!width || !height || canvas.width === width && canvas.height === height) return;
-  canvas.width = width;
-  canvas.height = height;
-  const scale = Math.min(width / roomWidth, height / roomHeight);
-  roomView = { x: (width - roomWidth * scale) / 2, y: (height - roomHeight * scale) / 2, scale };
+  if (!width || !height) return;
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const scale = Math.min(width / state.width, height / roomHeight);
+  roomView = { x: (width - state.width * scale) / 2, y: (height - roomHeight * scale) / 2, scale };
   if (state.choices) syncChoices();
 }
 
@@ -282,6 +282,7 @@ function load(index, ghost = null) {
   celebration = null;
   choices.hidden = true;
   preview = '';
+  fitRoomView();
   jump = false;
   keys.clear();
   pointers.clear();
@@ -735,7 +736,7 @@ function drawCelebration(now) {
 }
 
 function draw(now) {
-  const { room, player } = state;
+  const { room, player, width } = state;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = palette.background;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -747,11 +748,11 @@ function draw(now) {
   }
   ctx.setTransform(roomView.scale, 0, 0, roomView.scale, roomView.x, roomView.y);
   ctx.fillStyle = palette.background;
-  ctx.fillRect(0, 0, roomWidth, roomHeight);
+  ctx.fillRect(0, 0, width, roomHeight);
   ctx.fillStyle = palette.grid;
   ctx.globalAlpha = 0.36;
-  for (let x = 0; x < roomWidth; x += cell) ctx.fillRect(x, 0, 1, roomHeight);
-  for (let y = 0; y < roomHeight; y += cell) ctx.fillRect(0, y, roomWidth, 1);
+  for (let x = 0; x < width; x += cell) ctx.fillRect(x, 0, 1, roomHeight);
+  for (let y = 0; y < roomHeight; y += cell) ctx.fillRect(0, y, width, 1);
   ctx.globalAlpha = 1;
   drawRoomObjects(room);
   if (room.special) drawSpecial(room.special);
@@ -804,7 +805,7 @@ function draw(now) {
     ctx.save();
     ctx.globalAlpha = hazard ? hazardFlash * 0.9 : state.flash * 0.55;
     ctx.fillStyle = hazard ? palette.red : palette.player;
-    ctx.fillRect(0, 0, roomWidth, roomHeight);
+    ctx.fillRect(0, 0, width, roomHeight);
     ctx.restore();
   }
   drawCelebration(now);

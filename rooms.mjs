@@ -2,6 +2,7 @@ export const cell = 18;
 export const normalSize = 2 * cell;
 export const roomWidth = 54 * cell;
 export const roomHeight = 25 * cell;
+const wideRoomWidth = 66 * cell;
 
 const box = (x, y, w, h) => ({ x, y, w, h });
 const ceiling = box(0, 0, roomWidth, cell);
@@ -14,11 +15,14 @@ const quicksand = (x, y, cells) => Array.from({ length: cells }, (_, index) => (
 export const rooms = [
   {
     name: 'Ceiling button',
+    recordVersion: 2,
+    width: wideRoomWidth,
     spawn: { x: 108, y: 396 },
-    stone: [ceiling, floor, box(306, 18, 108, 360), box(504, 18, 72, 90)],
+    stone: [box(0, 0, wideRoomWidth, cell), box(0, 396, wideRoomWidth, 54),
+      box(306, 18, 108, 360), box(504, 18, 72, 90), box(900, 378, 126, 18), box(1026, 342, 162, 54)],
     gate: box(666, 18, 36, 378),
     button: box(522, 108, 36, 18),
-    flag: flag(846, 396),
+    flag: flag(1098, 342),
   },
   {
     name: 'Across the gap',
