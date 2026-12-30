@@ -19,6 +19,7 @@ const raceButton = element('#race');
 const raceResult = element('#race-result');
 const ghostTarget = element('#ghost-target');
 const recordMessage = element('#record-message');
+const previousBest = element('#previous-best');
 const heightPlus = element('[data-resize="height,1"]');
 const status = element('#status');
 for (const [index, room] of rooms.entries()) {
@@ -157,7 +158,16 @@ function recordFinish(now) {
   showBest();
   element('#finish-time').textContent = `Time ${formatTime(time)} · Best ${formatTime(bestTime)}`;
   recordMessage.hidden = !improved;
-  recordMessage.textContent = previous === null ? 'First record!' : 'You broke your record!';
+  previousBest.hidden = !improved || previous === null;
+  if (!improved) return;
+  if (previous === null) {
+    recordMessage.textContent = 'First record!';
+  } else {
+    const difference = previous - time;
+    const margin = difference < 6000 ? `${(difference / 100).toFixed(2)}s` : formatTime(difference);
+    recordMessage.textContent = `You broke your record by ${margin}!`;
+    previousBest.textContent = `Previous best ${formatTime(previous)}`;
+  }
 }
 
 function setTheme(value) {

@@ -50,7 +50,8 @@ canvas { display: block; width: 100%; height: auto; }
 .finish-emblem { display: block; width: clamp(16px, 4vw, 35px); aspect-ratio: 1; margin: 0 auto 3px; background: var(--accent); clip-path: polygon(12% 5%, 92% 26%, 25% 51%, 25% 95%, 12% 95%); }
 #finish-level { margin: 0; color: var(--accent); font-size: clamp(10px, 1.9vw, 15px); }
 #result { margin: 0 0 clamp(3px, 1vw, 10px); font-size: clamp(17px, 4vw, 36px); line-height: 1.15; }
-#finish-time, #record-message, #race-result { margin: 0 0 5px; font-size: clamp(11px, 2.4vw, 15px); }
+#finish-time, #record-message, #previous-best, #race-result { margin: 0 0 5px; font-size: clamp(11px, 2.4vw, 15px); }
+#previous-best { color: var(--muted); font-variant-numeric: tabular-nums; }
 .finish-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; }
 .finish-actions button { min-height: clamp(29px, 6vw, 43px); padding: 4px 8px; font-size: clamp(11px, 2.5vw, 15px); }
 #record-message { color: var(--accent); }
