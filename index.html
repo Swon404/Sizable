@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-playing>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -22,6 +22,7 @@
         <span id="gate-countdown" hidden>Gate <span id="gate-time"></span></span>
       </div>
       <button id="restart-level">Reset level</button>
+      <button id="open-editor" type="button">Level editor</button>
       <button id="settings-toggle" aria-haspopup="dialog" aria-controls="settings" aria-expanded="false">Settings</button>
     </header>
     <div class="game-layout">
@@ -88,6 +89,7 @@
       </div>
     </div>
   </main>
+  <section id="level-editor" aria-label="Sizable level editor" hidden></section>
   <aside class="build-notice" id="update-notice" hidden aria-label="Sizable update">
     <span role="status">A new version of Sizable is ready. Update now?</span>
     <button id="apply-update">Update now</button>

@@ -134,3 +134,77 @@ main[data-preview] {
 [data-landscape] #result { margin-bottom: 4px; font-size: 24px; }
 [data-landscape] :is(#finish-level, #finish-time, #record-message, #previous-best, #race-result) { margin-bottom: 3px; font-size: 12px; line-height: 1.25; }
 [data-landscape] :is(.finish-actions button, #next) { min-height: 40px; font-size: 13px; }
+
+/* Play surfaces own game gestures, while menus can still scroll vertically. */
+html[data-playing], html[data-playing] body, #settings, .level-list { touch-action: pan-y; }
+.game-layout, .controls, .stage, .finish-screen { touch-action: none; }
+main[hidden], #level-editor[hidden] { display: none; }
+[data-landscape] header { grid-template-columns: auto minmax(0, 1fr) auto auto auto auto; }
+[data-landscape] #open-editor { min-height: 32px; padding: 3px 6px; white-space: nowrap; }
+@media (max-width: 600px) {
+  [data-landscape] #open-editor { font-size: 12px; padding-inline: 4px; }
+}
+
+#level-editor {
+  width: min(1640px, 100%);
+  margin: auto;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+.editor-header { justify-content: flex-end; padding-bottom: 9px; }
+.editor-header h1 { margin-right: auto; font-size: clamp(25px, 4vw, 38px); }
+.editor-primary { background: var(--accent); color: var(--page); border-color: var(--accent); }
+.editor-library, .editor-tools-bar, .editor-room-bar, .editor-inspector-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
+}
+.editor-library { padding: 8px 0 12px; }
+.editor-library label, .editor-room-bar label, .editor-tools-bar label { display: inline-flex; align-items: center; gap: 5px; }
+.editor-library select, .editor-room-bar select { max-width: min(38vw, 240px); }
+.editor-layout { display: grid; grid-template-columns: 178px minmax(0, 1fr) 195px; gap: 9px; align-items: start; }
+.editor-tools, .editor-inspector, .editor-workspace {
+  background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 8px;
+}
+#level-editor h2 { margin: 0 0 8px; font-size: 15px; }
+.editor-object-group h3 { margin: 8px 0 4px; color: var(--muted); font-size: 12px; }
+.editor-object-group:first-child h3 { margin-top: 0; }
+.editor-object-group button {
+  display: block; width: 100%; min-height: 30px; padding: 4px 6px; border-radius: 5px;
+  border-color: transparent; text-align: left; font-size: 12px;
+}
+.editor-object-group button::before {
+  content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px;
+  vertical-align: baseline; border-radius: 2px; background: var(--object-color);
+}
+#level-editor button[aria-pressed="true"] { border-color: var(--accent); background: var(--page); color: var(--accent); }
+.editor-tools-bar { margin-block: 6px; }
+.editor-room-bar button, .editor-tools-bar button, .editor-inspector-actions button { min-height: 32px; font-size: 12px; }
+.editor-board {
+  overflow: auto; max-height: 69dvh; border: 1px solid var(--edge);
+  border-radius: 6px; background: #10172a; overscroll-behavior: contain;
+}
+.editor-board canvas { min-width: 0; max-width: none; cursor: crosshair; touch-action: none; height: auto; }
+.editor-inspector label { display: grid; gap: 3px; margin-bottom: 7px; font-size: 12px; }
+.editor-inspector input, .editor-inspector select {
+  min-width: 0; width: 100%; min-height: 34px; padding: 3px 6px;
+  color: var(--text); background: var(--page); border: 1px solid var(--edge); border-radius: 5px; font-size: 16px;
+}
+#editor-object strong { display: block; margin-bottom: 5px; }
+.editor-help, .editor-status { color: var(--muted); margin: 8px 0 0; font-size: 12px; }
+.editor-status { min-height: 1.4em; }
+.editor-inspector h2:not(:first-child) { margin-top: 12px; }
+@media (max-width: 950px) {
+  .editor-layout { grid-template-columns: minmax(0, 1fr) 190px; }
+  .editor-tools { grid-column: 1 / -1; }
+  .editor-palette { display: flex; flex-wrap: wrap; align-items: stretch; gap: 5px; }
+  .editor-object-group { flex: 1 1 115px; }
+}
+@media (max-width: 580px) {
+  .editor-layout { grid-template-columns: minmax(0, 1fr); }
+  .editor-inspector { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .editor-inspector h2, .editor-inspector p, #editor-object { grid-column: 1 / -1; }
+  .editor-object-group button { min-height: 35px; }
+  .editor-library label { flex-basis: 100%; }
+  #level-editor select { font-size: 16px; }
+}
+
+.editor-board canvas[data-pan] { touch-action: pan-x pan-y; cursor: grab; }

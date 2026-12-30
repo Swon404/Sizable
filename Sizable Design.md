@@ -1,0 +1,54 @@
+# Sizable game design
+
+Sizable is a 2D puzzle platformer for PC and phone browsers. The player steers a cube, jumps, and changes its width and height independently. The challenge is working out how the route changes when the cube changes shape or the player operates part of the room.
+
+Blaize's original notes, sketches, and concept images are kept with the local design material. This document describes the current game. The [roadmap](ROADMAP.md) tracks proposed work.
+
+## Playable build
+
+- The game uses Canvas, native JavaScript modules, HTML, and CSS. It runs locally with `node serve.mjs` and the campaign is published via GitHub Pages. Release packaging can wait until a release decision.
+- The campaign has 30 numbered levels. Bonus Level 10 has two rooms, and Bonus Levels 20 and 30 have three rooms each. Levels 11 and 21 also use two rooms. Level 21 is the first cumulative routing challenge.
+- Levels 1–8 teach resizing, gates, crate plates, timed switches, falling logs and returning quicksand, and low gravity. Levels 9–19 combine those mechanics. Levels 20–30 emphasize switching between routes, moving cargo before a change, and committing to timed paths.
+- Keyboard movement uses A/D and Space. Left/Right resize width, Down/Up resize height, and R resets size. A held resize applies once, waits briefly, then repeats. Touch landscape uses movement and resize buttons and tap-to-jump on the playfield. Portrait has a Jump button.
+- Neon is the default theme. Light is available in Settings. Solid gates are filled and passable gates use outlines. Settings include separate music and effects toggles and an iPhone 15 landscape preview.
+- Five music loops rotate by level. Effects cover death, switch activation, countdown warnings, and gate closure. Dying or retrying keeps the current music playing.
+- The deployed game checks for new versions on launch and when returning to the foreground. It offers **Update now** or **Later**. An approved update reloads the game.
+
+## Level editor
+
+The editor creates local custom levels with one or more rooms. It uses the campaign's 18-unit grid and exact gameplay physics. Place or drag terrain and objects, edit properties in the inspector, and return to the same draft after a playtest. Browser storage holds the drafts. JSON export and import let players share copies. A new edit gives the draft a fresh record and ghost history.
+
+The editor supports the current room mechanics, including a shared red/blue state for route blocks, a separate cargo gate, a separate timed exit, and ordered circuits. The inspector sets switch order, timers, and custom clue text. Touch play disables page zoom gestures over the running game. The editor keeps its own zoom and pan tools.
+
+## Size and collisions
+
+- One square cell is 18 units. The normal cube and crate are 2 × 2 cells. New walls, gates, gaps, and platform footprints use that grid. Moving objects and the player move smoothly between cells.
+- The cube can resize from one cell up to seven times its normal size. Height usually resizes around the bottom edge, and width resizes around the horizontal centre. Resizing preserves airborne motion. A blocked resize applies as far as the space permits.
+- Stone stops growth. Growth can push a movable crate if it has room to move. Reset Size tries to restore both dimensions while respecting nearby geometry.
+- A striped block is solid during ordinary movement. From the top, **Height +** grows down through the block. Shrinking while overlapping it offers **Stay on top** or **Drop below** when those placements fit. Tap the arrows beside the cube or use Up/Down or Height +/− to choose. Growing upward from directly below can return the player to the top where the layout allows it.
+
+## Switches, routes, and hazards
+
+| Object | Behavior |
+| --- | --- |
+| One-use button | A ceiling button is hit from below. A button beneath a striped block can be pressed by growing into it. |
+| Reversible switch | Changes the red/blue state. Red gates or platforms become passable as blue pieces become solid, or the reverse. |
+| Timed switch | Starts a gate countdown. Routes can use a timed floor pad, a timed route switch, or a second switch that only starts the exit timer after the route is powered. |
+| Crate plate | Stays active while a crate holds it down. A level can use this to control its main gate or a separate cargo gate. |
+| Ordered circuit | Marked switches and in-room clues describe a sequence. Correct entries go green immediately. A wrong hit resets the sequence. |
+| Log | The whole platform drops after contact, carries the cube as it falls, and stays down until reset. The player can jump off a falling log. |
+| Quicksand | Only tiles underfoot start to give way. Each tile returns after its delay when there is room for it. |
+| Low gravity | Moon jumps let the player transfer between routes or clear a barrier. Several zones can appear in one room. |
+| Spikes and burner | Contact with spikes or an active burner causes a restart. Burners cycle and can force the player to plan when to commit. |
+
+A gate that is about to close can wait for an occupied opening to clear. A route change should give the player a readable response, such as a gate changing fill, progress lights, a visible countdown, or a sound cue.
+
+## Runs, levels, and difficulty
+
+- The count-up clock starts with the first gameplay action. A timed gate has its own countdown. The introductory levels are untimed in the sense that the count-up clock never forces a restart.
+- A multi-room level uses one clock and one ghost recording. Death or Reset Level restores the attempt from Room 1, including switch states, the original shape, the crate, logs, and quicksand. Saved best times and ghosts survive the reset.
+- The finish screen shows the time and best time, including the previous record and improvement when applicable. Retry starts a fresh run. Race best ghost replays the fastest stored route without collisions or switch interactions.
+- Teach a mechanic in a room where its effect is easy to read. Later levels combine those rules into decisions about shape, direction, switch state, cargo placement, and when to start a countdown. Level 1 requires a low profile to get under stone and extra height to jump into an upside-down ceiling switch. The red gate blocks the full opening until the switch is hit.
+- Level 2 asks the player to widen across a low-roofed gap, drop down the right-hand shaft, and head left to the flag under the start. Level 3 introduces the striped floor and a one-use switch below it. The early rooms show the required resize and let the player try both shrink destinations.
+- Level 21 onward uses consequences the player can plan around. Activating a switch can remove the bridge just used, close a lower route, or power a switch on another floor. Players may need to leave a crate on a plate before changing routes. Save deliberate execution-heavy shortcuts for variants once that mode ships.
+- The goal is 100 numbered levels, with Level 100 the hardest verified clear. A solution that works in a simulation is ready for playtesting. Keyboard and physical touch clears are the release checks.

@@ -1,4 +1,4 @@
-import { burnerActive, choose, gravityZones, onSpecial, resetSize, resize, start, tick } from './physics.mjs';
+import { blueBlocks, burnerActive, choose, gravityZones, onSpecial, resetSize, resize, start, tick } from './physics.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
 
@@ -83,7 +83,8 @@ function formatTime(hundredths) {
 }
 
 function recordKey() {
-  const { name, recordVersion } = rooms[state.index];
+  const { name, recordVersion, customKey } = state.level;
+  if (customKey) return 'sizable-custom-best:' + customKey;
   return recordVersion ? `sizable-best:${name}:v${recordVersion}` : `sizable-best:${name}`;
 }
 
@@ -124,7 +125,7 @@ function captureGhost(now, final = false) {
   if (previous && !final && elapsed - previous[0] < ghostSampleInterval) return;
   const { x, y, w, h } = state.player;
   const frame = [elapsed, x, y, w, h].map(Math.round);
-  if (rooms[state.index].sections) frame.push(state.section);
+  if (state.level.sections) frame.push(state.section);
   if (previous?.[0] === elapsed) recording[recording.length - 1] = frame;
   else if (recording.length < ghostSampleLimit) recording.push(frame);
   else recording = null;
@@ -255,11 +256,13 @@ function setPicker(open) {
 }
 
 function updateLevelLabel() {
-  const { sections, sectionLabel = 'Room' } = rooms[state.index];
-  const chamber = sections ? ` / ${sectionLabel} ${state.section + 1}/${sections.length}` : '';
-  level.textContent = levelTitle(state.index) + chamber;
+  const { sections, sectionLabel = 'Room', customKey, name } = state.level;
+  const chamber = sections?.length > 1 ? ` / ${sectionLabel} ${state.section + 1}/${sections.length}` : '';
+  level.textContent = (customKey ? name : levelTitle(state.index)) + chamber;
+  level.disabled = Boolean(customKey);
+  element('#open-editor').textContent = customKey ? 'Back to editor' : 'Level editor';
   for (const [index, button] of [...levelList.children].entries()) {
-    button.setAttribute('aria-current', String(index === state.index));
+    button.setAttribute('aria-current', String(!customKey && index === state.index));
   }
 }
 
@@ -271,16 +274,20 @@ function closeSettings() {
   settingsToggle.setAttribute('aria-expanded', 'false');
 }
 
-function load(index, ghost = null) {
+function load(index, ghost = null, definition = rooms[index]) {
   closeSettings();
-  state = start(index);
-  selectLevelMusic(index);
+  state = start(index, 0, definition);
   attemptStarted = null;
   recording = [];
   raceGhost = ghost;
   ghostCursor = 0;
-  ghostTarget.hidden = !ghost;
-  if (ghost) element('#ghost-time').textContent = formatTime(ghost.time);
+  preparePlayView();
+}
+
+function preparePlayView() {
+  selectLevelMusic(state.index);
+  ghostTarget.hidden = !raceGhost;
+  if (raceGhost) element('#ghost-time').textContent = formatTime(raceGhost.time);
   bestTime = readBest();
   showBest();
   updateRunClock(performance.now());
@@ -293,9 +300,8 @@ function load(index, ghost = null) {
   choices.hidden = true;
   preview = '';
   fitRoomView();
-  jump = false;
-  keys.clear();
-  pointers.clear();
+  syncChoices();
+  clearHeldControls();
   report('');
 }
 
@@ -376,6 +382,49 @@ function repeatResize(now) {
   }
 }
 
+let editor;
+let campaignRun = null;
+let onPlaytestClear = null;
+function showGame() {
+  element('#level-editor').hidden = true;
+  playSurface.hidden = false;
+  document.documentElement.setAttribute('data-playing', '');
+}
+
+async function openEditor() {
+  const fromCampaign = !state.level.customKey;
+  try {
+    if (!editor) {
+      const { createEditor } = await import('./editor.mjs');
+      editor ??= createEditor(element('#level-editor'), (definition, onClear) => {
+        onPlaytestClear = onClear;
+        showGame();
+        load(campaignRun.state.index, null, definition);
+      }, () => {
+        onPlaytestClear = null;
+        showGame();
+        if (campaignRun) {
+          ({ state, attemptStarted, recording, raceGhost, ghostCursor } = campaignRun);
+          if (attemptStarted !== null) attemptStarted += performance.now() - campaignRun.pausedAt;
+          campaignRun = null;
+        }
+        preparePlayView();
+        element('#open-editor').focus({ preventScroll: true });
+      });
+    }
+  } catch {
+    report('Could not open the editor. Refresh and try again.');
+    return;
+  }
+  if (fromCampaign) campaignRun = { state, attemptStarted, recording, raceGhost, ghostCursor, pausedAt: performance.now() };
+  setPicker(false);
+  playSurface.hidden = true;
+  document.documentElement.removeAttribute('data-playing');
+  editor.show();
+}
+element('#open-editor').addEventListener('click', openEditor);
+const restart = (ghost = null) => load(state.index, ghost, state.level);
+
 load(0);
 level.addEventListener('click', () => setPicker(levelList.hidden));
 element('.level-picker').addEventListener('focusout', event => {
@@ -387,26 +436,49 @@ for (const type of ['contextmenu', 'selectstart', 'dragstart', 'dblclick']) {
   });
 }
 let lastTap = null;
-playSurface.addEventListener('touchstart', event => {
-  if (event.touches.length > 1) lastTap = null;
-}, { passive: true });
-playSurface.addEventListener('touchcancel', () => { lastTap = null; }, { passive: true });
-playSurface.addEventListener('touchend', event => {
-  if (event.touches.length || event.changedTouches.length !== 1 || event.target.closest('input, select, textarea')) {
+let touchOrigin = null;
+const gameGesture = event => !playSurface.hidden && !event.target.closest?.('input, select, textarea');
+
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(type, event => {
+    if (gameGesture(event) && event.cancelable) event.preventDefault();
+  }, { capture: true, passive: false });
+}
+
+document.addEventListener('touchstart', event => {
+  if (!gameGesture(event) || event.touches.length !== 1) {
+    touchOrigin = lastTap = null;
+    return;
+  }
+  touchOrigin = event.touches[0];
+}, { capture: true, passive: true });
+
+document.addEventListener('touchmove', event => {
+  if (event.touches.length > 1 && gameGesture(event) && event.cancelable) event.preventDefault();
+}, { capture: true, passive: false });
+
+document.addEventListener('touchcancel', () => { touchOrigin = lastTap = null; }, { capture: true, passive: true });
+document.addEventListener('touchend', event => {
+  const origin = touchOrigin;
+  touchOrigin = null;
+  if (!origin || !gameGesture(event) || event.touches.length || event.changedTouches.length !== 1) {
     lastTap = null;
     return;
   }
-  const { clientX: x, clientY: y } = event.changedTouches[0];
+  const { clientX: x, clientY: y, identifier } = event.changedTouches[0];
+  if (identifier !== origin.identifier || Math.hypot(x - origin.clientX, y - origin.clientY) > 24) {
+    lastTap = null;
+    return;
+  }
   const time = event.timeStamp;
-  const repeated = lastTap && time - lastTap.time < 360 && Math.hypot(x - lastTap.x, y - lastTap.y) < 40;
+  const repeated = lastTap && time - lastTap.time < 450 && Math.hypot(x - lastTap.x, y - lastTap.y) < 72;
   lastTap = { time, x, y };
   if (!repeated || !event.cancelable) return;
-
-  // Drag and resize already use pointer events. Restore clicks for regular buttons.
   event.preventDefault();
-  const button = event.target.closest('button');
+  // Movement and resizing are driven by pointer events. Menu buttons still need a click.
+  const button = event.target.closest?.('button');
   if (button && !button.matches('[data-hold], [data-resize], #jump')) button.click();
-}, { passive: false });
+}, { capture: true, passive: false });
 document.addEventListener('pointerdown', event => {
   if (!levelList.hidden && !event.target.closest('.level-picker')) setPicker(false);
 });
@@ -425,14 +497,17 @@ settings.addEventListener('click', event => {
   if (event.target === settings) closeSettings();
 });
 for (const button of [element('#restart'), element('#restart-level')]) {
-  button.addEventListener('click', () => load(state.index, raceGhost));
+  button.addEventListener('click', () => restart(raceGhost));
 }
-element('#retry').addEventListener('click', () => load(state.index));
+element('#retry').addEventListener('click', () => restart());
 raceButton.addEventListener('click', () => {
   const ghost = readGhost();
-  if (ghost) load(state.index, ghost);
+  if (ghost) restart(ghost);
 });
-element('#next').addEventListener('click', () => load((state.index + 1) % rooms.length));
+element('#next').addEventListener('click', () => {
+  if (state.level.customKey) void openEditor();
+  else load((state.index + 1) % rooms.length);
+});
 function requestJump() {
   if (settings.open || state.finished || state.choices || !levelList.hidden) return false;
   beginAttempt();
@@ -486,7 +561,7 @@ for (const button of document.querySelectorAll('[data-hold]')) {
 }
 
 window.addEventListener('keydown', event => {
-  if (event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement) return;
+  if (playSurface.hidden || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement) return;
   const { code } = event;
   if (code === 'Space' && !(event.target instanceof HTMLInputElement)) {
     event.preventDefault();
@@ -522,6 +597,7 @@ window.addEventListener('keydown', event => {
   if (code === 'KeyR') { report(resetSize(state)); syncChoices(); }
 });
 window.addEventListener('keyup', event => {
+  if (playSurface.hidden) return;
   if (event.code === 'Space' && event.target instanceof HTMLButtonElement) event.preventDefault();
   keys.delete(event.code);
   endResize(event.code, true);
@@ -636,11 +712,11 @@ function drawCircuit({ switches, clues }) {
     ctx.font = 'bold 30px system-ui';
     ctx.fillText(symbol, x + w / 2, y - 10);
   }
-  for (const { x } of clues) {
-    drawBox({ x: x - 29, y: 346, w: 58, h: 27 }, palette.shade, palette.special);
+  for (const { x, y = 346 } of clues) {
+    drawBox({ x: x - 29, y, w: 58, h: 27 }, palette.shade, palette.special);
     ctx.fillStyle = ink;
     ctx.font = 'bold 16px system-ui';
-    ctx.fillText('CLUE', x, 365);
+    ctx.fillText('CLUE', x, y + 19);
   }
   ctx.restore();
 }
@@ -728,7 +804,9 @@ function startCelebration(now) {
   resizeHolds.clear();
   recordFinish(now);
   const { flag } = state.room;
-  const finalRoom = state.index === rooms.length - 1;
+  const { customKey, name } = state.level;
+  if (customKey) onPlaytestClear?.();
+  const finalRoom = !customKey && state.index === rooms.length - 1;
   celebration = {
     start: now,
     x: flag.x + 13,
@@ -739,9 +817,9 @@ function startCelebration(now) {
       return { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 35, size: 3 + index % 4, color: index % 3 };
     }),
   };
-  element('#finish-level').textContent = levelTitle(state.index);
+  element('#finish-level').textContent = customKey ? name : levelTitle(state.index);
   element('#result').textContent = finalRoom ? 'All rooms cleared' : 'Level cleared!';
-  element('#next').textContent = finalRoom ? 'Play again' : 'Next level →';
+  element('#next').textContent = customKey ? 'Back to editor' : finalRoom ? 'Play again' : 'Next level →';
   complete.hidden = false;
   header.inert = true;
   gameLayout.inert = true;
@@ -802,7 +880,9 @@ function draw(now) {
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
-  if (room.button) {
+  if (room.buttonSide === 'floor' && !room.special) {
+    drawFloorSwitch(room.button, palette.red, state.opened);
+  } else if (room.button) {
     const { x, y, w, h } = room.button;
     const cap = state.opened ? 5 : 10;
     drawBox({ x, y: room.special ? y + h - 5 : y, w, h: 5 }, palette.shade, palette.red);
@@ -811,7 +891,7 @@ function draw(now) {
   if (room.circuit) drawCircuit(room.circuit);
   if (room.gate) drawGate(room.gate, !state.opened, palette.red, state.gatePending || state.gateTime > 0 && state.gateTime < 0.45);
   for (const platform of room.redPlatforms || []) drawGate(platform, !state.opened, palette.red, state.gatePending);
-  if (room.blue) drawGate(room.blue, state.opened, '#5895ff');
+  for (const blue of blueBlocks(room)) drawGate(blue, state.opened, '#5895ff');
   if (room.cargoGate) drawGate(room.cargoGate, !state.cargoOpen, palette.special);
   if (room.exitGate) drawGate(room.exitGate, !state.exitOpen, palette.special, state.exitOpen && state.gateTime < 0.45);
   const { x, y, h } = room.flag;
@@ -828,7 +908,8 @@ function draw(now) {
   drawRaceGhost(now);
   drawBox(player, palette.player, palette.playerEdge, palette.glow);
   const below = room.special && player.y >= room.special.y + room.special.h && !state.through;
-  const clue = room.circuit?.clues.find(({ x }) => Math.abs(player.x + player.w / 2 - x) <= 42);
+  const clue = room.circuit?.clues.find(({ x, y }) => Math.abs(player.x + player.w / 2 - x) <= 42 &&
+    (y === undefined || Math.abs(player.y + player.h - y - 27) <= 54));
   let message = clue?.text ?? (!state.finished && state.elapsed < 7 ? room.instruction || '' : '');
   if (!message && attemptStarted === null && playSurface.hasAttribute('data-landscape')) {
     message = iphonePreview.checked && !landscapeTouch.matches ? 'Click or tap the playfield to jump' : 'Tap the playfield to jump';
@@ -858,6 +939,11 @@ function frame(now) {
   accumulator += delta;
   hazardFlash = Math.max(0, hazardFlash - delta);
   last = now;
+  if (playSurface.hidden) {
+    accumulator = 0;
+    requestAnimationFrame(frame);
+    return;
+  }
   repeatResize(now);
   while (accumulator >= 1 / 120) {
     accumulator -= 1 / 120;
@@ -882,14 +968,14 @@ function frame(now) {
     }
     if (outcome === 'fall' || outcome === 'hazard') {
       playCue('death');
-      load(state.index, raceGhost);
+      restart(raceGhost);
       if (outcome === 'hazard') hazardFlash = 0.28;
       report('Try again.');
     }
     if (outcome === 'finish') {
-      const { sections, sectionLabel = 'Room' } = rooms[state.index];
+      const { sections, sectionLabel = 'Room' } = state.level;
       if (sections && state.section + 1 < sections.length) {
-        state = start(state.index, state.section + 1);
+        state = start(state.index, state.section + 1, state.level);
         clearHeldControls();
         fitRoomView();
         updateLevelLabel();

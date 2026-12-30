@@ -1,0 +1,24 @@
+# Sizable roadmap
+
+**Editor available.** The campaign has 30 of the planned 100 numbered levels. The editor supports a local library, multi-room drafts, every existing object type, undo/redo, playtesting, and JSON import/export. Custom levels have their own records and ghosts for each saved revision.
+
+## 1. Finish testing the editor
+
+- Ask Blaize to create a route swap from an empty grid, playtest it, revise it, and send the JSON to another browser. Check that the inspector makes the main route, cargo gate, timed exit, and ordered circuit clear to a first-time creator.
+- Check dragging, pan/zoom, and file import/export on a physical iPhone. The game now blocks browser double taps and pinches during play while keeping the editor's board zoom controls.
+- Use editor-authored layouts for the next campaign batch. Add further linking options if a planned room needs independent route circuits beyond the current red/blue state, crate gate, and timed exit.
+
+## 2. Playtest and extend the campaign
+
+- **Now.** Play through Levels 21–30 on a physical iPhone in Safari and from the home screen. Check landscape sizing, resize holds, tap-to-jump, audio, update prompts, and timed-gate margins. Reproduce any reported issues on desktop preview or keyboard controls as applicable.
+- **31–40.** Build the next batch with the editor. Give each level a new route decision, such as parking cargo before committing to a one-way drop, switching routes from opposite sides, or scouting a return before triggering a timer.
+- **41–60.** Combine route changes across more than one section. Give players readable clues about where a switch’s effect can be used.
+- **61–80.** Add time pressure where planning is already clear. Test which section and countdown lengths work on touch.
+- **81–99.** Layer reversible gates, cargo, vertical routes, and reset-sensitive platforms. Tighten the hardest rooms after playtesting.
+- **100.** Build the hardest solvable campaign finale. Require a complete verified clear on keyboard and a physical phone before calling it ready.
+
+## 3. Add shortcuts and generation
+
+- **Shortcut variants.** Give intentional execution routes their own level entries, timing records, and ghosts. Keep the existing campaign slot stable. Build and share variants using the same editor workflow.
+- **Generate room.** Start from templates with verified routes and a seed. Let the creator pick mechanics and difficulty, then open the generated draft in the editor. Check that the intended input route still clears after a variation. Untested combinations remain drafts.
+- **Later modes.** Plan dedicated speedrun and tool-assisted run modes once the campaign and editor are stable. Revisit offline support, app wrapping, and store release when there is a release target.

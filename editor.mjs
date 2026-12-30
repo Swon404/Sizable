@@ -1,0 +1,590 @@
+import { cell } from './rooms.mjs';
+import { blankRoom, circuitSymbols, compileLevel, formatVersion, makeObject, maxFileSize, maxRooms, objects, readLevel, rows } from './level-data.mjs';
+
+const storagePrefix = 'sizable:draft:';
+const newId = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+
+export function createEditor(root, play, close) {
+  root.innerHTML = `
+    <header class="editor-header">
+      <h1>Level editor</h1>
+      <button id="editor-close" type="button">Back to game</button>
+      <button id="editor-test-room" type="button">Test room</button>
+      <button id="editor-play" type="button" class="editor-primary">Playtest level</button>
+    </header>
+    <div class="editor-library" aria-label="Level library">
+      <label>My levels <select id="editor-library"></select></label>
+      <button id="editor-new" type="button">New level</button>
+      <button id="editor-copy" type="button">Duplicate level</button>
+      <button id="editor-delete" type="button">Delete level</button>
+      <button id="editor-import" type="button">Import JSON</button>
+      <button id="editor-export" type="button">Export JSON</button>
+      <input id="editor-file" type="file" hidden accept=".json,application/json">
+    </div>
+    <div class="editor-layout">
+      <aside class="editor-tools" aria-label="Build tools">
+        <h2>Objects</h2>
+        <div id="editor-palette" class="editor-palette"></div>
+      </aside>
+      <div class="editor-workspace">
+        <div class="editor-room-bar">
+          <label>Room <select id="editor-room-list"></select></label>
+          <button id="editor-add-room" type="button">Add room</button>
+          <button id="editor-copy-room" type="button">Duplicate room</button>
+          <button id="editor-prev-room" type="button" aria-label="Move room earlier">←</button>
+          <button id="editor-next-room" type="button" aria-label="Move room later">→</button>
+          <button id="editor-delete-room" type="button">Delete room</button>
+        </div>
+        <div class="editor-tools-bar">
+          <button id="editor-select-tool" type="button" aria-pressed="true">Select</button>
+          <button id="editor-erase-tool" type="button" aria-pressed="false">Erase</button>
+          <button id="editor-pan-tool" type="button" aria-pressed="false">Pan</button>
+          <button id="editor-undo" type="button">Undo</button>
+          <button id="editor-redo" type="button">Redo</button>
+          <label>Board zoom <select id="editor-zoom"><option value="fit">Fit</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option></select></label>
+        </div>
+        <div class="editor-board"><canvas id="editor-canvas" aria-label="Level editor grid"></canvas></div>
+        <p id="editor-help" class="editor-help"></p>
+      </div>
+      <aside class="editor-inspector" aria-label="Level and object properties">
+        <h2>Level settings</h2>
+        <label>Level name <input id="editor-name" maxlength="72"></label>
+        <label>Room name <input id="editor-room-name" maxlength="60"></label>
+        <label>Room hint <input id="editor-hint" maxlength="180"></label>
+        <label>Width in tiles <input id="editor-room-width" type="number" min="18" max="120"></label>
+        <label>Route countdown, seconds <input id="editor-route-time" type="number" min="0" max="120" step="any"></label>
+        <p class="editor-help">Use 0 for an untimed ceiling, floor, or red/blue button.</p>
+        <h2>Selected object</h2>
+        <div id="editor-object"></div>
+      </aside>
+    </div>
+    <p id="editor-status" class="editor-status" role="status"></p>`;
+
+  const find = id => root.querySelector('#editor-' + id);
+  const canvas = find('canvas');
+  const ctx = canvas.getContext('2d');
+  const library = new Map();
+  let storageError = false;
+  let current;
+  let roomIndex = 0;
+  let selected = -1;
+  let tool = 'select';
+  let drag = null;
+  let undo = [];
+  let redo = [];
+  const room = () => current.level.rooms[roomIndex];
+  const message = text => { find('status').textContent = text; };
+
+  function readLibrary() {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key?.startsWith(storagePrefix)) continue;
+        try {
+          const value = JSON.parse(localStorage.getItem(key));
+          if (key === storagePrefix + value.id && typeof value.revision === 'string') {
+            library.set(value.id, { ...value, level: readLevel(value.level) });
+          }
+        } catch { /* A damaged draft does not hide the rest of the library. */ }
+      }
+    } catch { storageError = true; }
+  }
+
+  function save() {
+    library.set(current.id, current);
+    try {
+      localStorage.setItem(storagePrefix + current.id, JSON.stringify(current));
+      storageError = false;
+    } catch { storageError = true; }
+  }
+
+  function savedMessage() {
+    message(storageError ? 'Browser storage is unavailable or full. Export JSON to keep your changes.' :
+      current.verified === current.revision ? 'Cleared in playtest. Saved on this device.' : 'Draft saved on this device.');
+  }
+
+  function addLevel(level = { version: formatVersion, name: 'Untitled level', rooms: [blankRoom()] }) {
+    current = { id: newId(), revision: newId(), verified: null, level };
+    activate(current);
+    save();
+    render();
+    savedMessage();
+  }
+
+  function activate(draft) {
+    current = draft;
+    roomIndex = 0;
+    selected = -1;
+    drag = null;
+    undo = [];
+    redo = [];
+  }
+
+  function snapshot() { return { level: structuredClone(current.level), roomIndex, selected }; }
+
+  function commit(before) {
+    undo.push(before);
+    if (undo.length > 80) undo.shift();
+    redo.length = 0;
+    current.revision = newId();
+    save();
+    render();
+    savedMessage();
+  }
+
+  function change(edit) {
+    const before = snapshot();
+    edit();
+    commit(before);
+  }
+
+  function restore(from, to) {
+    if (!from.length) return;
+    to.push(snapshot());
+    const previous = from.pop();
+    current.level = previous.level;
+    roomIndex = previous.roomIndex;
+    selected = previous.selected;
+    current.revision = newId();
+    save();
+    render();
+    savedMessage();
+  }
+
+  function option(value, text) {
+    const item = document.createElement('option');
+    item.value = value;
+    item.textContent = text;
+    return item;
+  }
+
+  function setTool(value) {
+    tool = value;
+    drag = null;
+    if (tool !== 'select') selected = -1;
+    render();
+  }
+
+  const groups = new Map();
+  for (const [type, spec] of Object.entries(objects)) {
+    if (!groups.has(spec.group)) {
+      const group = document.createElement('div');
+      group.className = 'editor-object-group';
+      const heading = document.createElement('h3');
+      heading.textContent = spec.group;
+      group.append(heading);
+      groups.set(spec.group, group);
+      find('palette').append(group);
+    }
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.object = type;
+    button.style.setProperty('--object-color', spec.color);
+    button.textContent = spec.label;
+    button.addEventListener('click', () => setTool(type));
+    groups.get(spec.group).append(button);
+  }
+
+  function render() {
+    if (!current) return;
+    find('library').replaceChildren(...[...library.values()].map(draft => option(draft.id, draft.level.name)));
+    find('library').value = current.id;
+    find('room-list').replaceChildren(...current.level.rooms.map((item, i) => option(i, (i + 1) + ' · ' + item.name)));
+    find('room-list').value = roomIndex;
+    find('name').value = current.level.name;
+    find('room-name').value = room().name;
+    find('hint').value = room().hint;
+    find('room-width').value = room().columns;
+    find('route-time').value = room().gateDuration;
+    find('undo').disabled = !undo.length;
+    find('redo').disabled = !redo.length;
+    find('delete-room').disabled = current.level.rooms.length === 1;
+    find('prev-room').disabled = roomIndex === 0;
+    find('next-room').disabled = roomIndex >= current.level.rooms.length - 1;
+    find('add-room').disabled = find('copy-room').disabled = current.level.rooms.length >= maxRooms;
+    find('select-tool').setAttribute('aria-pressed', String(tool === 'select'));
+    find('erase-tool').setAttribute('aria-pressed', String(tool === 'erase'));
+    find('pan-tool').setAttribute('aria-pressed', String(tool === 'pan'));
+    canvas.toggleAttribute('data-pan', tool === 'pan');
+    for (const button of find('palette').querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.object === tool));
+    }
+    find('help').textContent = tool === 'select' ? 'Select or drag an object. Use the inspector to tune its settings.'
+      : tool === 'erase' ? 'Tap or drag over an object to remove it.' : tool === 'pan' ? 'Drag to scroll the board at higher zoom.' : 'Tap to place ' + objects[tool].label.toLowerCase() + ', or drag to size it.';
+    renderInspector();
+    draw();
+  }
+
+  function changeInput(id, update) {
+    find(id).addEventListener('change', event => {
+      const input = event.currentTarget;
+      if (!input.checkValidity()) { input.reportValidity(); render(); return; }
+      const before = snapshot();
+      if (update(input) === false) { render(); return; }
+      commit(before);
+    });
+  }
+
+  changeInput('name', input => { current.level.name = input.value.trim() || 'Untitled level'; });
+  changeInput('room-name', input => { room().name = input.value.trim() || 'Room ' + (roomIndex + 1); });
+  changeInput('hint', input => { room().hint = input.value; });
+  changeInput('route-time', input => { room().gateDuration = input.valueAsNumber || 0; });
+  changeInput('room-width', input => {
+    if (!Number.isInteger(input.valueAsNumber) || room().objects.some(item => item.x + item.w > input.valueAsNumber)) {
+      message('Move or resize the objects outside the new width first.');
+      return false;
+    }
+    room().columns = input.valueAsNumber;
+  });
+
+  function inspectorInput(labelText, value, apply, attributes = {}) {
+    const label = document.createElement('label');
+    label.textContent = labelText;
+    const input = document.createElement('input');
+    Object.assign(input, attributes, { value });
+    input.addEventListener('change', () => {
+      const next = input.type === 'number' ? input.valueAsNumber : input.value;
+      if (!input.checkValidity() || input.type === 'number' && !Number.isFinite(next)) {
+        input.reportValidity();
+        renderInspector();
+        return;
+      }
+      change(() => apply(next));
+    });
+    label.append(input);
+    return label;
+  }
+
+  function renderInspector() {
+    const panel = find('object');
+    panel.replaceChildren();
+    const item = room().objects[selected];
+    if (!item) { panel.textContent = 'Select an object on the grid.'; return; }
+    const spec = objects[item.type];
+    const title = document.createElement('strong');
+    title.textContent = spec.label;
+    panel.append(title);
+    for (const [key, label, min, max] of [
+      ['x', 'Column', 0, room().columns - item.w], ['y', 'Row', 0, rows - item.h],
+      ['w', 'Width', 1, room().columns - item.x], ['h', 'Height', 1, rows - item.y],
+    ]) {
+      if (spec.fixed && (key === 'w' || key === 'h') || spec.singleRow && key === 'h') continue;
+      panel.append(inspectorInput(label, item[key], value => { item[key] = value; }, { type: 'number', min, max }));
+    }
+    for (const [key, label] of [['delay', 'Collapse delay, seconds'], ['recovery', 'Return delay, seconds'], ['duration', 'Open time, seconds']]) {
+      if (!(key in item)) continue;
+      panel.append(inspectorInput(label, item[key], value => { item[key] = value; }, { type: 'number', min: 0.05, max: 120, step: 'any' }));
+    }
+    if (item.type === 'circuitSwitch') {
+      panel.append(inspectorInput('Sequence position', item.order, value => { item.order = value; }, { type: 'number', min: 1, max: circuitSymbols.length }));
+      const label = document.createElement('label');
+      label.textContent = 'Switch symbol';
+      const select = document.createElement('select');
+      select.append(...circuitSymbols.map((symbol, index) => option(index, symbol)));
+      select.value = item.symbol;
+      select.addEventListener('change', () => change(() => { item.symbol = Number(select.value); }));
+      label.append(select);
+      panel.append(label);
+    }
+    if (item.type === 'clue') panel.append(inspectorInput('Clue text', item.text, value => { item.text = value; }, { maxLength: 180 }));
+    const actions = document.createElement('div');
+    actions.className = 'editor-inspector-actions';
+    const duplicate = document.createElement('button');
+    duplicate.textContent = 'Duplicate';
+    duplicate.disabled = item.type === 'spawn' || item.type === 'flag' || room().objects.length >= 500;
+    duplicate.addEventListener('click', () => {
+      const copy = { ...item, x: clamp(item.x + 1, 0, room().columns - item.w), y: clamp(item.y + 1, 0, rows - item.h) };
+      if (item.type === 'circuitSwitch' && !assignCircuit(copy)) return;
+      change(() => { selected = room().objects.push(copy) - 1; });
+    });
+    const remove = document.createElement('button');
+    remove.textContent = 'Delete object';
+    remove.addEventListener('click', deleteSelected);
+    actions.append(duplicate, remove);
+    panel.append(actions);
+  }
+
+  function drawObject(item, active = false) {
+    const spec = objects[item.type];
+    const x = item.x * cell;
+    const y = item.y * cell;
+    const w = item.w * cell;
+    const h = item.h * cell;
+    ctx.globalAlpha = item.type === 'lowGravity' ? 0.18 : 0.56;
+    ctx.fillStyle = spec.color;
+    ctx.fillRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = active ? '#fff' : spec.color;
+    ctx.lineWidth = active ? 2.5 : 1;
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    const marker = item.type === 'circuitSwitch' ? circuitSymbols[item.symbol] : spec.marker;
+    if (!marker) return;
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 15px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(marker, x + w / 2, y + h / 2);
+  }
+
+  function draw() {
+    const width = room().columns * cell;
+    const height = rows * cell;
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    const zoom = find('zoom').value;
+    canvas.style.width = zoom === 'fit' ? '100%' : width * Number(zoom) + 'px';
+    ctx.fillStyle = '#10172a';
+    ctx.fillRect(0, 0, width, height);
+    room().objects.forEach(item => { if (item.type === 'lowGravity') drawObject(item); });
+    room().objects.forEach(item => { if (item.type !== 'lowGravity') drawObject(item); });
+    ctx.strokeStyle = '#a7b9e12b';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = cell; x < width; x += cell) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, height); }
+    for (let y = cell; y < height; y += cell) { ctx.moveTo(0, y + 0.5); ctx.lineTo(width, y + 0.5); }
+    ctx.stroke();
+    if (selected >= 0 && room().objects[selected]) drawObject(room().objects[selected], true);
+    if (drag?.placement) drawObject(drag.placement, true);
+  }
+
+  function location(event) {
+    const bounds = canvas.getBoundingClientRect();
+    return {
+      x: clamp(Math.floor((event.clientX - bounds.left) / bounds.width * room().columns), 0, room().columns - 1),
+      y: clamp(Math.floor((event.clientY - bounds.top) / bounds.height * rows), 0, rows - 1),
+    };
+  }
+
+  function hit(point) {
+    const inside = item => item.x <= point.x && point.x < item.x + item.w && item.y <= point.y && point.y < item.y + item.h;
+    const list = room().objects;
+    for (let i = list.length - 1; i >= 0; i--) if (list[i].type !== 'lowGravity' && inside(list[i])) return i;
+    return list.findLastIndex(inside);
+  }
+
+  function placement(start, end) {
+    const spec = objects[tool];
+    const moved = start.x !== end.x || start.y !== end.y;
+    const resize = moved && !spec.fixed;
+    const width = resize ? Math.abs(start.x - end.x) + 1 : Math.min(spec.size[0], room().columns);
+    const height = resize ? Math.abs(start.y - end.y) + 1 : spec.size[1];
+    const w = width;
+    const h = spec.singleRow ? 1 : height;
+    const x = clamp(resize ? Math.min(start.x, end.x) : end.x, 0, room().columns - w);
+    const y = clamp(resize && !spec.singleRow ? Math.min(start.y, end.y) : end.y, 0, rows - h);
+    return makeObject(tool, x, y, w, h);
+  }
+
+  function assignCircuit(item) {
+    const used = room().objects.filter(existing => existing.type === 'circuitSwitch');
+    const symbol = circuitSymbols.findIndex((_, i) => !used.some(existing => existing.symbol === i));
+    const index = circuitSymbols.findIndex((_, i) => !used.some(existing => existing.order === i + 1));
+    if (symbol < 0 || index < 0) { message('A circuit can contain up to eight switches.'); return false; }
+    item.order = index + 1;
+    item.symbol = symbol;
+    return true;
+  }
+
+  function erase(point) {
+    const index = hit(point);
+    if (index >= 0) {
+      room().objects.splice(index, 1);
+      drag.changed = true;
+    }
+  }
+
+  canvas.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || drag) return;
+    if (tool === 'pan' && event.pointerType !== 'mouse') return;
+    event.preventDefault();
+    if (tool === 'pan') {
+      const board = canvas.parentElement;
+      drag = { id: event.pointerId, pan: true, x: event.clientX, y: event.clientY, left: board.scrollLeft, top: board.scrollTop };
+      canvas.setPointerCapture(event.pointerId);
+      return;
+    }
+    const point = location(event);
+    drag = { id: event.pointerId, start: point, before: snapshot(), changed: false };
+    canvas.setPointerCapture(event.pointerId);
+    if (tool === 'select') {
+      selected = hit(point);
+      const item = room().objects[selected];
+      if (item) drag.original = { x: item.x, y: item.y };
+    } else if (tool === 'erase') erase(point);
+    else drag.placement = placement(point, point);
+    renderInspector();
+    draw();
+  });
+
+  canvas.addEventListener('pointermove', event => {
+    if (event.pointerId !== drag?.id) return;
+    if (drag.pan) {
+      canvas.parentElement.scrollLeft = drag.left + drag.x - event.clientX;
+      canvas.parentElement.scrollTop = drag.top + drag.y - event.clientY;
+      return;
+    }
+    const point = location(event);
+    if (tool === 'select' && drag.original) {
+      const item = room().objects[selected];
+      item.x = clamp(drag.original.x + point.x - drag.start.x, 0, room().columns - item.w);
+      item.y = clamp(drag.original.y + point.y - drag.start.y, 0, rows - item.h);
+      drag.changed = item.x !== drag.original.x || item.y !== drag.original.y;
+    } else if (tool === 'erase') erase(point);
+    else if (drag.placement) drag.placement = placement(drag.start, point);
+    draw();
+  });
+
+  function endGesture(event, cancelled) {
+    if (event.pointerId !== drag?.id) return;
+    const finished = drag;
+    drag = null;
+    if (finished.pan) return;
+    if (cancelled) {
+      current.level = finished.before.level;
+      selected = finished.before.selected;
+    } else if (finished.placement) {
+      const item = placement(finished.start, location(event));
+      const list = room().objects;
+      const existing = ['spawn', 'flag'].includes(item.type) ? list.findIndex(value => value.type === item.type) : -1;
+      if (item.type === 'circuitSwitch' && !assignCircuit(item)) { draw(); return; }
+      if (existing >= 0) list[existing] = item;
+      else if (list.length < 500) list.push(item);
+      else { message('This room has reached its 500-object limit.'); draw(); return; }
+      selected = existing >= 0 ? existing : list.length - 1;
+      finished.changed = true;
+    }
+    if (!cancelled && finished.changed) commit(finished.before);
+    else render();
+  }
+
+  canvas.addEventListener('pointerup', event => endGesture(event, false));
+  canvas.addEventListener('pointercancel', event => endGesture(event, true));
+  canvas.addEventListener('lostpointercapture', event => endGesture(event, true));
+
+  function deleteSelected() {
+    if (selected < 0) return;
+    change(() => { room().objects.splice(selected, 1); selected = -1; });
+  }
+
+  find('close').addEventListener('click', close);
+  find('library').addEventListener('change', event => {
+    activate(library.get(event.currentTarget.value));
+    render();
+    savedMessage();
+  });
+  find('new').addEventListener('click', () => addLevel());
+  find('copy').addEventListener('click', () => {
+    const copy = structuredClone(current.level);
+    copy.name = current.level.name.slice(0, 65) + ' copy';
+    addLevel(copy);
+  });
+  find('delete').addEventListener('click', () => {
+    if (!confirm('Delete “' + current.level.name + '” from this browser?')) return;
+    try { localStorage.removeItem(storagePrefix + current.id); }
+    catch { message('The browser could not delete this saved draft.'); return; }
+    library.delete(current.id);
+    if (!library.size) addLevel();
+    else {
+      activate(library.values().next().value);
+      render();
+      savedMessage();
+    }
+  });
+  find('room-list').addEventListener('change', event => {
+    roomIndex = Number(event.currentTarget.value);
+    selected = -1;
+    render();
+  });
+  find('add-room').addEventListener('click', () => change(() => {
+    roomIndex = current.level.rooms.push(blankRoom(current.level.rooms.length + 1)) - 1;
+    selected = -1;
+  }));
+  find('copy-room').addEventListener('click', () => change(() => {
+    const copy = structuredClone(room());
+    copy.name = copy.name.slice(0, 54) + ' copy';
+    current.level.rooms.splice(++roomIndex, 0, copy);
+    selected = -1;
+  }));
+  function moveRoom(offset) {
+    change(() => {
+      const list = current.level.rooms;
+      const [item] = list.splice(roomIndex, 1);
+      roomIndex += offset;
+      list.splice(roomIndex, 0, item);
+    });
+  }
+  find('prev-room').addEventListener('click', () => moveRoom(-1));
+  find('next-room').addEventListener('click', () => moveRoom(1));
+  find('delete-room').addEventListener('click', () => {
+    if (!confirm('Delete “' + room().name + '” from this level? You can undo this.')) return;
+    change(() => {
+      current.level.rooms.splice(roomIndex, 1);
+      roomIndex = Math.min(roomIndex, current.level.rooms.length - 1);
+      selected = -1;
+    });
+  });
+  find('select-tool').addEventListener('click', () => setTool('select'));
+  find('erase-tool').addEventListener('click', () => setTool('erase'));
+  find('pan-tool').addEventListener('click', () => setTool('pan'));
+  find('undo').addEventListener('click', () => restore(undo, redo));
+  find('redo').addEventListener('click', () => restore(redo, undo));
+  find('zoom').addEventListener('change', draw);
+  find('import').addEventListener('click', () => find('file').click());
+  find('file').addEventListener('change', async event => {
+    const input = event.currentTarget;
+    const [file] = input.files;
+    input.value = '';
+    if (!file) return;
+    if (file.size > maxFileSize) { message('Choose a Sizable JSON file under 2 MB.'); return; }
+    try { addLevel(readLevel(JSON.parse(await file.text()))); }
+    catch (error) { message('Could not import: ' + error.message); }
+  });
+  find('export').addEventListener('click', () => {
+    const output = new Blob([JSON.stringify(current.level)], { type: 'application/json' });
+    const url = URL.createObjectURL(output);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = (current.level.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'sizable-level') + '.sizable.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  function playtest(selectedRoom = null) {
+    try {
+      const level = compileLevel(current.level, selectedRoom);
+      const { id, revision } = current;
+      const segment = selectedRoom === null ? '' : ':room-' + (selectedRoom + 1);
+      play({ ...level, customKey: id + ':' + revision + segment }, () => {
+        if (selectedRoom === null && current.id === id && current.revision === revision) {
+          current.verified = revision;
+          save();
+        }
+      });
+    } catch (error) { message(error.message); }
+  }
+  find('play').addEventListener('click', () => playtest());
+  find('test-room').addEventListener('click', () => playtest(roomIndex));
+
+  root.addEventListener('keydown', event => {
+    if (event.target.closest('input, select, textarea') || drag) return;
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      deleteSelected();
+    }
+    if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())) {
+      event.preventDefault();
+      if (event.shiftKey || event.key.toLowerCase() === 'y') restore(redo, undo);
+      else restore(undo, redo);
+    }
+  });
+
+  readLibrary();
+  if (library.size) activate(library.values().next().value);
+  else addLevel();
+  return { show() {
+    root.hidden = false;
+    render();
+    savedMessage();
+    find('close').focus({ preventScroll: true });
+  } };
+}

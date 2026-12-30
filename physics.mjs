@@ -14,11 +14,10 @@ export function overlaps(a, b) {
     a.y < b.y + b.h - epsilon && a.y + a.h > b.y + epsilon;
 }
 
-export function start(index, section = 0) {
-  const level = rooms[index];
+export function start(index, section = 0, level = rooms[index]) {
   const room = level.sections?.[section] ?? level;
   return {
-    index, section, room, width: room.width ?? roomWidth, opened: false, finished: false, through: null, choices: null,
+    index, section, level, room, width: room.width ?? roomWidth, opened: false, finished: false, through: null, choices: null,
     lockInput: [], lockFeedback: '',
     movable: room.movable ? { ...room.movable } : null,
     platforms: (room.platforms || []).map(platform => ({ ...platform, contact: 0, absent: 0 })),
@@ -35,10 +34,10 @@ function solids(state, through = state.through, includeMovable = true) {
   if (room.exitGate && !state.exitOpen) blocks.push(room.exitGate);
   if (!state.opened) blocks.push(...room.redPlatforms || []);
   if (room.special && !through) blocks.push(room.special);
-  if (room.button && !room.special) blocks.push(room.button);
+  if (room.button && !room.special && room.buttonSide !== 'floor') blocks.push(room.button);
   if (room.toggle) blocks.push(room.toggle);
   blocks.push(...room.circuit?.switches || []);
-  if (room.blue && state.opened) blocks.push(room.blue);
+  if (state.opened) blocks.push(...blueBlocks(room));
   if (includeMovable && state.movable) blocks.push(state.movable);
   blocks.push(...state.platforms.filter(platform => !platform.absent && platform.y < roomHeight));
   return blocks;
@@ -55,7 +54,7 @@ function fitPush(state, shape, direction, blocks) {
 }
 
 function setGate(state, opened) {
-  const blocking = opened ? [state.room.blue] : [state.room.gate, ...state.room.redPlatforms || []];
+  const blocking = opened ? blueBlocks(state.room) : [state.room.gate, ...state.room.redPlatforms || []];
   if (blocking.some(block => block && (overlaps(state.player, block) || state.movable && overlaps(state.movable, block)))) return false;
   if (state.opened !== opened) {
     state.flash = 0.24;
@@ -69,6 +68,10 @@ function setGate(state, opened) {
 function fits(candidate, blocks, width) {
   return candidate.x >= -epsilon && candidate.x + candidate.w <= width + epsilon &&
     candidate.y >= -epsilon && !blocks.some(block => overlaps(candidate, block));
+}
+
+export function blueBlocks(room) {
+  return Array.isArray(room.blue) ? room.blue : room.blue ? [room.blue] : [];
 }
 
 export function gravityZones(room) {
@@ -173,8 +176,15 @@ export function resetSize(state) {
 
 function updateFloorButton(state) {
   const { room, player } = state;
-  if (!room.special) return;
+  if (!room.special && room.buttonSide !== 'floor') return;
   const { button } = room;
+  if (!room.special) {
+    const pressed = player.x < button.x + button.w && player.x + player.w > button.x &&
+      Math.abs(player.y + player.h - (button.y + button.h)) < 0.1;
+    if (pressed && !state.buttonPressed) setGate(state, true);
+    state.buttonPressed = pressed;
+    return;
+  }
   const pressed = player.x < button.x + button.w && player.x + player.w > button.x &&
     player.y < button.y && player.y + player.h >= button.y - 0.05;
   if (pressed && !state.buttonPressed) setGate(state, true);

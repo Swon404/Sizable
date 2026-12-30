@@ -1,0 +1,175 @@
+import { cell, roomHeight } from './rooms.mjs';
+
+export const rows = roomHeight / cell;
+export const formatVersion = 1;
+export const maxFileSize = 2_000_000;
+export const maxRooms = 12;
+export const circuitSymbols = ['◇', '○', '△', '□', '☆', '＋', '×', '⬡'];
+export const objects = {
+  spawn: { label: 'Start', group: 'Room', color: '#08d9e7', size: [2, 2], marker: 'S', fixed: true },
+  flag: { label: 'Finish', group: 'Room', color: '#67ffc0', size: [2, 2], marker: 'F', fixed: true },
+  stone: { label: 'Stone', group: 'Terrain', color: '#52618a', size: [1, 1] },
+  special: { label: 'Resize-through block', group: 'Terrain', color: '#ffc155', size: [2, 2], marker: '▨' },
+  lowGravity: { label: 'Low gravity', group: 'Terrain', color: '#aa8dff', size: [8, 8], marker: '↓' },
+  spikes: { label: 'Spikes', group: 'Hazards', color: '#ff4267', size: [2, 1], marker: '▲' },
+  burner: { label: 'Burner', group: 'Hazards', color: '#ff9269', size: [3, 3], marker: '♨' },
+  log: { label: 'Falling log', group: 'Hazards', color: '#c37f57', size: [4, 2], marker: '≋', delay: 0.65 },
+  sand: { label: 'Quicksand', group: 'Hazards', color: '#d7a44d', size: [4, 1], marker: '⋯', delay: 0.45, recovery: 1.55, singleRow: true },
+  movable: { label: 'Crate', group: 'Cargo', color: '#92d4f5', size: [2, 2], marker: '↔', fixed: true },
+  plate: { label: 'Crate plate', group: 'Cargo', color: '#ffbe52', size: [2, 1], marker: '▁' },
+  cargoGate: { label: 'Cargo gate', group: 'Cargo', color: '#ffda73', size: [2, 8], marker: 'C' },
+  button: { label: 'Ceiling button', group: 'Switches', color: '#ff7b92', size: [2, 1], marker: '▼' },
+  floorButton: { label: 'Floor button', group: 'Switches', color: '#ff7b92', size: [2, 1], marker: '▲' },
+  toggle: { label: 'Red/blue switch', group: 'Switches', color: '#fd7996', size: [2, 1], marker: '↺' },
+  timed: { label: 'Timed floor switch', group: 'Switches', color: '#ffc96e', size: [2, 1], marker: 'T', duration: 5 },
+  circuitSwitch: { label: 'Circuit switch', group: 'Switches', color: '#ff9eaa', size: [2, 1], marker: '◇' },
+  clue: { label: 'Clue plate', group: 'Switches', color: '#d4a55b', size: [3, 1], marker: '?', fixed: true, text: 'Write your clue here.' },
+  gate: { label: 'Red gate', group: 'Gates', color: '#ff4267', size: [2, 8], marker: 'R' },
+  redPlatform: { label: 'Red platform', group: 'Gates', color: '#ff5374', size: [4, 1], marker: 'R' },
+  blue: { label: 'Blue gate or platform', group: 'Gates', color: '#669aff', size: [2, 8], marker: 'B' },
+  exitGate: { label: 'Timed exit gate', group: 'Gates', color: '#ffc96e', size: [2, 8], marker: 'T' },
+};
+
+export function makeObject(type, x, y, w = objects[type].size[0], h = objects[type].size[1]) {
+  const spec = objects[type];
+  const result = { type, x, y, w, h };
+  for (const field of ['delay', 'recovery', 'duration', 'text']) {
+    if (spec[field] !== undefined) result[field] = spec[field];
+  }
+  return result;
+}
+
+export function blankRoom(number = 1) {
+  return {
+    name: 'Room ' + number, hint: '', columns: 54, gateDuration: 0,
+    objects: [makeObject('stone', 0, 0, 54, 1), makeObject('stone', 0, 22, 54, 3),
+      makeObject('spawn', 4, 20), makeObject('flag', 48, 20)],
+  };
+}
+
+function requireValid(value, message) {
+  if (!value) throw new Error(message);
+}
+
+const inRange = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+const seconds = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
+
+export function readLevel(value) {
+  requireValid(value && value.version === formatVersion && typeof value.name === 'string' && value.name.trim() &&
+    value.name.length <= 72 && Array.isArray(value.rooms) && inRange(value.rooms.length, 1, maxRooms), 'Choose a Sizable level JSON file.');
+  return {
+    version: formatVersion, name: value.name.trim(),
+    rooms: value.rooms.map((room, index) => {
+      const label = 'Room ' + (index + 1);
+      requireValid(room && typeof room.name === 'string' && room.name.length <= 60 &&
+        typeof room.hint === 'string' && room.hint.length <= 180 && inRange(room.columns, 18, 120) &&
+        seconds(room.gateDuration, 0, 120) && Array.isArray(room.objects) && room.objects.length <= 500,
+        label + ' has invalid settings.');
+      const items = room.objects.map(item => {
+        const spec = item && Object.hasOwn(objects, item.type) && objects[item.type];
+        requireValid(spec && inRange(item.x, 0, room.columns - 1) && inRange(item.y, 0, rows - 1) &&
+          inRange(item.w, 1, room.columns - item.x) && inRange(item.h, 1, rows - item.y) &&
+          (!spec.fixed || item.w === spec.size[0] && item.h === spec.size[1]) &&
+          (!spec.singleRow || item.h === 1), label + ' contains an object outside the grid or with an invalid size.');
+        const result = makeObject(item.type, item.x, item.y, item.w, item.h);
+        for (const field of ['delay', 'recovery', 'duration']) {
+          if (spec[field] === undefined) continue;
+          requireValid(seconds(item[field], 0.05, 120), label + ' has an invalid timer.');
+          result[field] = item[field];
+        }
+        if (item.type === 'circuitSwitch') {
+          requireValid(inRange(item.order, 1, circuitSymbols.length), label + ' has an invalid circuit order.');
+          requireValid(inRange(item.symbol, 0, circuitSymbols.length - 1), label + ' has an invalid circuit symbol.');
+          result.order = item.order;
+          result.symbol = item.symbol;
+        }
+        if (item.type === 'clue') {
+          requireValid(typeof item.text === 'string' && item.text.length <= 180, label + ' has an invalid clue.');
+          result.text = item.text;
+        }
+        return result;
+      });
+      return { name: room.name.trim() || label, hint: room.hint, columns: room.columns, gateDuration: room.gateDuration, objects: items };
+    }),
+  };
+}
+
+const rect = ({ x, y, w, h }) => ({ x: x * cell, y: y * cell, w: w * cell, h: h * cell });
+
+function playableRoom(room) {
+  const of = type => room.objects.filter(item => item.type === type);
+  const one = type => {
+    const items = of(type);
+    requireValid(items.length <= 1, room.name + ' can have one ' + objects[type].label.toLowerCase() + '.');
+    return items[0];
+  };
+  const fail = (check, message) => requireValid(check, room.name + ' — ' + message);
+  const spawn = one('spawn');
+  const flag = one('flag');
+  fail(spawn && flag, 'Place a start and a finish.');
+  const roomData = { name: room.name, width: room.columns * cell, instruction: room.hint,
+    spawn: { x: (spawn.x + spawn.w / 2) * cell, y: (spawn.y + spawn.h) * cell }, flag: rect(flag),
+    stone: of('stone').map(rect), spikes: of('spikes').map(rect),
+    redPlatforms: of('redPlatform').map(rect), lowGravity: of('lowGravity').map(rect),
+    platforms: of('log').map(item => ({ ...rect(item), kind: 'log', delay: item.delay })),
+  };
+  for (const type of ['special', 'burner', 'movable', 'plate', 'cargoGate', 'toggle', 'exitGate']) {
+    const item = one(type);
+    if (item) roomData[type] = rect(item);
+  }
+  const [firstGate, ...moreGates] = of('gate').map(rect);
+  if (firstGate) roomData.gate = firstGate;
+  roomData.redPlatforms.push(...moreGates);
+  if (of('blue').length) roomData.blue = of('blue').map(rect);
+  for (const item of of('sand')) {
+    for (let x = item.x; x < item.x + item.w; x++) {
+      roomData.platforms.push({ ...rect({ ...item, x, w: 1 }), kind: 'sand', delay: item.delay, recovery: item.recovery });
+    }
+  }
+  const ceiling = one('button');
+  const floor = one('floorButton');
+  const timed = one('timed');
+  fail(!(ceiling && floor), 'Choose one ceiling or floor button in this room.');
+  if (ceiling || floor) roomData.button = rect(ceiling || floor);
+  if (floor) roomData.buttonSide = 'floor';
+  if (timed) roomData.timed = { ...rect(timed), duration: timed.duration };
+  if (room.gateDuration) roomData.gateDuration = room.gateDuration;
+  if (roomData.special) fail(floor, 'Pair the resize-through block with a floor button.');
+  fail(!roomData.plate || roomData.movable, 'Add a crate to hold down the plate.');
+  fail(!roomData.cargoGate || roomData.plate, 'A cargo gate needs a crate plate.');
+  const switches = of('circuitSwitch').sort((a, b) => a.order - b.order);
+  const clues = of('clue');
+  if (switches.length) {
+    fail(roomData.plate && !roomData.cargoGate, 'A circuit uses its crate plate to power the main gates.');
+    fail(new Set(switches.map(item => item.symbol)).size === switches.length, 'Give each circuit switch a different symbol.');
+    fail(switches.length >= 2 && switches.every((item, index) => item.order === index + 1),
+      'Number the circuit switches once each, starting at 1.');
+    roomData.circuit = {
+      switches: switches.map(item => ({ ...rect(item), symbol: circuitSymbols[item.symbol] })),
+      order: switches.map(item => circuitSymbols[item.symbol]),
+      clues: clues.map(item => ({ x: (item.x + item.w / 2) * cell, y: item.y * cell, text: item.text })),
+    };
+  }
+  fail(!clues.length || switches.length, 'Clue plates belong to a switch circuit.');
+  const drivers = [roomData.button, roomData.toggle, roomData.plate && !roomData.cargoGate, timed && !roomData.exitGate].filter(Boolean);
+  fail(drivers.length <= 1, 'Choose one route controller. Use a separate cargo gate or timed exit to combine controls.');
+  const routeBlocks = roomData.gate || roomData.blue || roomData.redPlatforms.length;
+  fail(!routeBlocks || drivers.length, 'Add a control for the red or blue blocks.');
+  fail(!roomData.exitGate || timed && drivers.length, 'A timed exit needs a timed pad and a separate route controller.');
+  fail(!roomData.gateDuration || (roomData.button || roomData.toggle) && !timed,
+    'The route countdown applies to a ceiling, floor, or red/blue button on its own.');
+  const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  fail(!roomData.stone.some(block => overlaps(rect(spawn), block)), 'The start overlaps stone.');
+  fail(!roomData.stone.some(block => overlaps(rect(flag), block)), 'The finish overlaps stone.');
+  return roomData;
+}
+
+export function compileLevel(value, roomIndex = null) {
+  const level = readLevel(value);
+  if (roomIndex !== null) {
+    requireValid(inRange(roomIndex, 0, level.rooms.length - 1), 'Choose a room to test.');
+    const room = playableRoom(level.rooms[roomIndex]);
+    return { name: level.name + ' / ' + room.name, sections: [room] };
+  }
+  return { name: level.name, sections: level.rooms.map(playableRoom) };
+}
