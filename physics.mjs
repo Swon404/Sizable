@@ -51,7 +51,11 @@ function fitPush(state, shape, direction, blocks) {
 function setGate(state, opened) {
   const blocking = opened ? state.room.blue : state.room.gate;
   if (blocking && (overlaps(state.player, blocking) || state.movable && overlaps(state.movable, blocking))) return false;
-  if (state.opened !== opened) state.flash = 0.24;
+  if (state.opened !== opened) {
+    state.flash = 0.24;
+    if (state.room.gateDuration) state.gateTime = opened ? state.room.gateDuration : 0;
+    state.gatePending = false;
+  }
   state.opened = opened;
   return true;
 }
@@ -158,10 +162,12 @@ export function resetSize(state) {
 
 function updateFloorButton(state) {
   const { room, player } = state;
-  if (!room.special || state.opened) return;
+  if (!room.special) return;
   const { button } = room;
-  if (player.x < button.x + button.w && player.x + player.w > button.x &&
-      player.y < button.y && player.y + player.h >= button.y - 0.05) setGate(state, true);
+  const pressed = player.x < button.x + button.w && player.x + player.w > button.x &&
+    player.y < button.y && player.y + player.h >= button.y - 0.05;
+  if (pressed && !state.buttonPressed) setGate(state, true);
+  state.buttonPressed = pressed;
 }
 
 function standingOn(player, platform) {
@@ -200,10 +206,10 @@ function stepTriggers(state, dt) {
       state.gatePending = false;
     }
     state.pressing = pressing;
-    if (state.opened) {
-      state.gateTime = Math.max(0, state.gateTime - dt);
-      if (state.gateTime === 0) state.gatePending = !setGate(state, false);
-    }
+  }
+  if (state.opened && (room.timed || room.gateDuration)) {
+    state.gateTime = Math.max(0, state.gateTime - dt);
+    if (state.gateTime === 0) state.gatePending = !setGate(state, false);
   }
   for (const platform of state.platforms) {
     if (platform.falling) continue;

@@ -21,6 +21,8 @@ const hint = element('#hint');
 const choices = element('#choices');
 const complete = element('#complete');
 const runClock = element('#run-time');
+const gateCountdown = element('#gate-countdown');
+const gateClock = element('#gate-time');
 const bestClock = element('#best-time');
 const raceButton = element('#race');
 const raceResult = element('#race-result');
@@ -828,7 +830,7 @@ function frame(now) {
     const gateWasOpen = state.opened;
     const gateTime = state.gateTime;
     const outcome = tick(state, Number(right) - Number(left), jump, 1 / 120);
-    if (gateWasOpen !== state.opened) playCue(!state.opened && (state.room.timed || state.room.plate) ? 'close' : 'switch');
+    if (gateWasOpen !== state.opened) playCue(!state.opened && (state.room.timed || state.room.gateDuration || state.room.plate) ? 'close' : 'switch');
     if (gateTime > 0.45 && state.gateTime <= 0.45 && state.gateTime > 0) playCue('warning');
     jump = false;
     if (outcome === 'fall' || outcome === 'hazard') {
@@ -844,6 +846,11 @@ function frame(now) {
     if (!settings.open) captureGhost(now);
   }
   if (status.textContent && now > messageUntil) status.textContent = '';
+  gateCountdown.hidden = !state.opened || !(state.room.timed || state.room.gateDuration);
+  if (!gateCountdown.hidden) {
+    const remaining = (Math.ceil(state.gateTime * 10) / 10).toFixed(1) + 's';
+    if (gateClock.textContent !== remaining) gateClock.textContent = remaining;
+  }
   element('[data-hold="left"]').classList.toggle('pressed', keys.has('KeyA') || [...pointers.values()].includes('left'));
   element('[data-hold="right"]').classList.toggle('pressed', keys.has('KeyD') || [...pointers.values()].includes('right'));
   element('#jump').classList.toggle('pressed', keys.has('Space'));
