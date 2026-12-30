@@ -26,10 +26,10 @@ jobs:
       - name: Prepare the playable site
         run: |
           mkdir -p "_site/assets/$GITHUB_SHA" _site/audio
-          for file in game.mjs physics.mjs rooms.mjs sound.mjs editor.mjs level-data.mjs; do
+          for file in game.mjs physics.mjs rooms.mjs sound.mjs editor.mjs level-data.mjs runs.mjs; do
             node --check "$file"
           done
-          cp style.css game.mjs physics.mjs rooms.mjs sound.mjs editor.mjs level-data.mjs "_site/assets/$GITHUB_SHA/"
+          cp style.css game.mjs physics.mjs rooms.mjs sound.mjs editor.mjs level-data.mjs runs.mjs "_site/assets/$GITHUB_SHA/"
           sed -e "s|name=\"sizable-build\" content=\"local\"|name=\"sizable-build\" content=\"$GITHUB_SHA\"|" \
               -e "s|href=\"style.css\"|href=\"assets/$GITHUB_SHA/style.css\"|" \
               -e "s|import('./game.mjs')|import('./assets/$GITHUB_SHA/game.mjs')|" \

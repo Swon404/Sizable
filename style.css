@@ -36,7 +36,7 @@ canvas { display: block; width: 100%; height: auto; touch-action: none; }
 .controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 12px 0 0; }
 .movement { gap: 5px; flex-wrap: nowrap; }
 .movement button, .jump { min-height: 56px; font-size: clamp(20px, 4vw, 31px); touch-action: none; }
-.movement button { min-width: clamp(44px, 8vw, 82px); padding: 3px; }
+.movement button { min-width: clamp(55px, 10vw, 102.5px); padding: 3px; }
 .jump { min-width: clamp(65px, 15vw, 150px); padding: 3px; }
 .movement button, .jump { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-shadow: inset 0 -4px 0 var(--edge); }
 .movement button:active, .jump:active, .controls button.pressed { color: var(--accent); box-shadow: inset 0 0 12px color-mix(in srgb, var(--accent) 28%, transparent); }
@@ -103,7 +103,7 @@ main[data-preview] {
 [data-landscape] .resize-controls, [data-landscape] .size, [data-landscape] .dimension { display: flex; align-items: center; }
 [data-landscape] .resize-controls, [data-landscape] .size { gap: clamp(6px, 2.5vw, 24px); }
 [data-landscape] .dimension, [data-landscape] .movement { gap: 4px; }
-[data-landscape] .movement button { min-width: 48px; min-height: 44px; }
+[data-landscape] .movement button { min-width: 60px; min-height: 44px; }
 [data-landscape] .size { font-size: 13px; }
 [data-landscape] .size button { width: 44px; min-height: 44px; }
 [data-landscape] #reset-size { min-height: 44px; max-width: 54px; padding: 2px 4px; font-size: 12px; }
@@ -127,7 +127,8 @@ main[data-preview] {
 @container (max-width: 470px) {
   [data-landscape] .resize-controls, [data-landscape] .size { gap: 5px; }
   [data-landscape] .dimension span { font-size: 11px; }
-  [data-landscape] .movement button, [data-landscape] .size button { width: 40px; min-width: 40px; }
+  [data-landscape] .movement button { width: 50px; min-width: 50px; }
+  [data-landscape] .size button { width: 40px; min-width: 40px; }
 }
 [data-landscape] .finish-card { padding: 10px; }
 [data-landscape] .finish-emblem { width: 18px; }
@@ -208,3 +209,27 @@ main[hidden], #level-editor[hidden] { display: none; }
 }
 
 .editor-board canvas[data-pan] { touch-action: pan-x pan-y; cursor: grab; }
+
+#challenge-hud { color: var(--accent); font-variant-numeric: tabular-nums; }
+#run-setup:not([hidden]) { display: grid; gap: 5px; padding: 5px 0 8px; }
+#run-custom-range:not([hidden]) { display: flex; gap: 8px; }
+#run-custom-range label { flex: 1; gap: 4px; }
+#run-rules, #run-record, #run-latest { margin: 0; font-size: 13px; }
+#run-rules, #run-latest { color: var(--muted); }
+#run-record { color: var(--accent); }
+#run-start { background: var(--accent); color: var(--page); }
+#complete[data-campaign-run] { touch-action: pan-y; }
+:is(#run-splits, #run-best-splits) { text-align: left; margin: 4px 0 8px; font-size: 12px; }
+:is(#run-splits, #run-best-splits) summary { cursor: pointer; color: var(--accent); }
+:is(#run-splits, #run-best-splits) ol { max-height: min(25dvh, 200px); overflow: auto; padding-left: 2.5em; margin: 6px 0; touch-action: pan-y; }
+:is(#run-splits, #run-best-splits) li { padding: 3px 0; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 380px) {
+  main:not([data-landscape]) .controls {
+    display: grid; grid-template-columns: auto auto; justify-content: space-between;
+    grid-template-areas: "move resize" "jump resize";
+  }
+  main:not([data-landscape]) .movement { grid-area: move; }
+  main:not([data-landscape]) .resize-controls { grid-area: resize; }
+  main:not([data-landscape]) #jump { grid-area: jump; min-height: 44px; }
+}

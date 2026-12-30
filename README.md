@@ -10,6 +10,10 @@ Sizable is a browser puzzle platformer about resizing a cube to find a route. Th
 
 Clear a level to save a best time and ghost in your browser. Choose **Race best ghost** on the finish screen to race your fastest recorded clear. On multi-room levels, the clock and ghost cover the whole run and dying returns you to the first room.
 
+## Campaign runs
+
+Open **Campaign runs** in Settings and choose **Five Lives** or **Time Trial**. Select all levels, a preset range, or a custom start and end. The total adds every attempt, including retries, and pauses between level clears. Five Lives spends one life on a death or a reset after you start an attempt. The fastest completion and latest result are saved in this browser for each mode and exact range.
+
 ## Create a level
 
 Open **Level editor** from the game header. Choose **New level**, pick an object and tap the grid or drag to size it. Use **Select** to move an object and adjust its settings, **Erase** to remove objects, and **Pan** to scroll at higher zoom. The room toolbar adds, duplicates, and reorders rooms.

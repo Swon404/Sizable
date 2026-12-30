@@ -21,4 +21,4 @@
 
 - **Shortcut variants.** Give intentional execution routes their own level entries, timing records, and ghosts. Keep the existing campaign slot stable. Build and share variants using the same editor workflow.
 - **Generate room.** Start from templates with verified routes and a seed. Let the creator pick mechanics and difficulty, then open the generated draft in the editor. Check that the intended input route still clears after a variation. Untested combinations remain drafts.
-- **Later modes.** Plan dedicated speedrun and tool-assisted run modes once the campaign and editor are stable. Revisit offline support, app wrapping, and store release when there is a release target.
+- **Later modes.** Extend the existing Five Lives and Time Trial modes with shortcut categories and tool-assisted runs once the campaign and editor are stable. Revisit offline support, app wrapping, and store release when there is a release target.

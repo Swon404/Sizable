@@ -19,6 +19,7 @@
         <span>Time <span id="run-time" role="timer">0:00.00</span></span>
         <span>Best <span id="best-time">—</span></span>
         <span id="ghost-target" hidden>Ghost <span id="ghost-time"></span></span>
+        <span id="challenge-hud" hidden></span>
         <span id="gate-countdown" hidden>Gate <span id="gate-time"></span></span>
       </div>
       <button id="restart-level">Reset level</button>
@@ -66,6 +67,20 @@
           <label hidden><input id="effects-toggle" type="checkbox" checked> Effects</label>
         </div>
         <label><input id="iphone-preview" type="checkbox"> iPhone 15 preview</label>
+        <button id="run-menu" type="button" aria-expanded="false" aria-controls="run-setup">Campaign runs</button>
+        <div id="run-setup" hidden>
+          <label>Mode <select id="run-mode"><option value="lives">Five Lives</option><option value="time">Time Trial</option></select></label>
+          <label>Levels <select id="run-range"></select></label>
+          <div id="run-custom-range" hidden>
+            <label>Start <select id="run-first"></select></label>
+            <label>End <select id="run-last"></select></label>
+          </div>
+          <p id="run-rules"></p>
+          <p id="run-record"></p>
+          <p id="run-latest"></p>
+          <details id="run-best-splits" hidden><summary>Best level times</summary><ol></ol></details>
+          <button id="run-start" type="button">Start run</button>
+        </div>
         <div class="finish-actions">
           <button id="restart">Restart room</button>
           <button id="resume" autofocus>Back to game</button>
@@ -81,10 +96,12 @@
         <p id="record-message" hidden></p>
         <p id="previous-best" hidden></p>
         <p id="race-result" hidden></p>
+        <details id="run-splits" hidden><summary>Level times</summary><ol></ol></details>
         <div class="finish-actions">
           <button id="retry">Retry</button>
           <button id="race" hidden>Race best ghost</button>
           <button id="next"></button>
+          <button id="run-exit" type="button" hidden>Back to campaign</button>
         </div>
       </div>
     </div>

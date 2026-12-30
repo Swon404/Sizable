@@ -1,6 +1,7 @@
 import { blueBlocks, burnerActive, choose, gravityZones, onSpecial, resetSize, resize, start, tick } from './physics.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
+import { addRunResult, beginRun, endRunAttempt, nextRunLevel, readRunResult, runModes, runRecordKey, startingLives } from './runs.mjs';
 
 const element = selector => document.querySelector(selector);
 const playSurface = element('main');
@@ -22,6 +23,18 @@ const choices = element('#choices');
 const complete = element('#complete');
 const runClock = element('#run-time');
 const gateCountdown = element('#gate-countdown');
+const challengeHud = element('#challenge-hud');
+const runMenu = element('#run-menu');
+const runSetup = element('#run-setup');
+const runMode = element('#run-mode');
+const runRange = element('#run-range');
+const runFirst = element('#run-first');
+const runLast = element('#run-last');
+const runSplits = element('#run-splits');
+const runExit = element('#run-exit');
+let challenge = null;
+let returnLevel = 0;
+const runRecords = new Map();
 const gateClock = element('#gate-time');
 const bestClock = element('#best-time');
 const raceButton = element('#race');
@@ -145,6 +158,13 @@ function elapsedTime(now) {
 function updateRunClock(now) {
   const value = formatTime(elapsedTime(now));
   if (runClock.textContent !== value) runClock.textContent = value;
+  challengeHud.hidden = !challenge;
+  if (challenge) {
+    const activeTime = challenge.phase === 'playing' ? elapsedTime(now) : 0;
+    const lives = challenge.lives === null ? '' : ` · ${challenge.lives} / ${startingLives} lives`;
+    const total = `Total ${formatTime(challenge.total + activeTime)}${lives}`;
+    if (challengeHud.textContent !== total) challengeHud.textContent = total;
+  }
 }
 
 function showBest() {
@@ -259,7 +279,10 @@ function updateLevelLabel() {
   const { sections, sectionLabel = 'Room', customKey, name } = state.level;
   const chamber = sections?.length > 1 ? ` / ${sectionLabel} ${state.section + 1}/${sections.length}` : '';
   level.textContent = (customKey ? name : levelTitle(state.index)) + chamber;
-  level.disabled = Boolean(customKey);
+  level.disabled = Boolean(customKey || challenge);
+  element('#open-editor').disabled = Boolean(challenge);
+  runMenu.hidden = Boolean(customKey);
+  runMenu.textContent = challenge ? 'End campaign run' : 'Campaign runs';
   element('#open-editor').textContent = customKey ? 'Back to editor' : 'Level editor';
   for (const [index, button] of [...levelList.children].entries()) {
     button.setAttribute('aria-current', String(!customKey && index === state.index));
@@ -270,6 +293,7 @@ function closeSettings() {
   if (!settings.open) return;
   if (attemptStarted !== null && settingsOpenedAt !== null) attemptStarted += performance.now() - settingsOpenedAt;
   settingsOpenedAt = null;
+  hideRunSetup();
   settings.close();
   settingsToggle.setAttribute('aria-expanded', 'false');
 }
@@ -294,6 +318,9 @@ function preparePlayView() {
   setPicker(false);
   updateLevelLabel();
   complete.hidden = true;
+  complete.removeAttribute('data-campaign-run');
+  runSplits.hidden = true;
+  runExit.hidden = true;
   header.inert = false;
   gameLayout.inert = false;
   celebration = null;
@@ -392,6 +419,7 @@ function showGame() {
 }
 
 async function openEditor() {
+  if (challenge) return;
   const fromCampaign = !state.level.customKey;
   try {
     if (!editor) {
@@ -424,6 +452,156 @@ async function openEditor() {
 }
 element('#open-editor').addEventListener('click', openEditor);
 const restart = (ghost = null) => load(state.index, ghost, state.level);
+
+function hideRunSetup() {
+  runSetup.hidden = true;
+  runMenu.setAttribute('aria-expanded', 'false');
+}
+
+function runSelection() {
+  const [first, last] = runRange.value === 'custom' ? [runFirst.value, runLast.value] : runRange.value.split(':');
+  return { mode: runMode.value, first: Number(first), last: Number(last) };
+}
+
+function lookupRun(mode, first, last) {
+  const key = runRecordKey(mode, first, last, rooms);
+  let stored;
+  try { stored = JSON.parse(localStorage.getItem(key)); } catch { /* Keep records in memory if storage is unavailable. */ }
+  return { key, ...readRunResult(runRecords.get(key) ?? stored, last - first + 1) };
+}
+
+function updateRunSetup() {
+  const { mode, first, last } = runSelection();
+  element('#run-custom-range').hidden = runRange.value !== 'custom';
+  element('#run-rules').textContent = mode === 'lives'
+    ? 'Five lives for the whole range. Dying or resetting an active attempt costs one life.'
+    : 'Unlimited retries. Every attempt counts toward your total.';
+  element('#run-start').disabled = first > last;
+  const bestSplits = element('#run-best-splits');
+  bestSplits.hidden = true;
+  bestSplits.open = false;
+  if (first > last) {
+    element('#run-record').textContent = 'Choose an end level at or after the start.';
+    element('#run-latest').textContent = '';
+    return;
+  }
+  const { best, latest } = lookupRun(mode, first, last);
+  element('#run-record').textContent = best ? 'Best total ' + formatTime(best.total) : 'No completed run yet.';
+  element('#run-latest').textContent = latest
+    ? `Last run ${formatTime(latest.total)} · ${latest.splits.length}/${last - first + 1} cleared` : '';
+  if (best) {
+    bestSplits.hidden = false;
+    renderRunSplits(bestSplits, best.splits, first);
+  }
+}
+
+const rangeOption = (label, first, last) => runRange.add(new Option(label, first + ':' + last));
+rangeOption('All levels', 0, rooms.length - 1);
+if (rooms.length > 20) rangeOption('Levels 1–20', 0, 19);
+for (let first = 0; first < rooms.length; first += 10) {
+  const last = Math.min(rooms.length - 1, first + 9);
+  if (last + 1 !== rooms.length || first !== 0) rangeOption(`Levels ${first + 1}–${last + 1}`, first, last);
+}
+runRange.add(new Option('Custom range', 'custom'));
+for (const index of rooms.keys()) {
+  runFirst.add(new Option(String(index + 1), index));
+  runLast.add(new Option(String(index + 1), index));
+}
+runLast.value = rooms.length - 1;
+for (const select of [runMode, runRange, runFirst, runLast]) select.addEventListener('change', updateRunSetup);
+
+function startRun({ mode, first, last }) {
+  const run = beginRun(mode, first, last, rooms.length);
+  if (!challenge) returnLevel = state.index;
+  challenge = run;
+  load(first);
+  report(runModes[mode] + ' · Levels ' + (first + 1) + '–' + (last + 1));
+}
+
+function exitRun() {
+  challenge = null;
+  load(returnLevel);
+}
+
+runMenu.addEventListener('click', () => {
+  if (challenge) {
+    if (window.confirm('End this campaign run?')) exitRun();
+    return;
+  }
+  runSetup.hidden = !runSetup.hidden;
+  runMenu.setAttribute('aria-expanded', String(!runSetup.hidden));
+  if (!runSetup.hidden) updateRunSetup();
+});
+element('#run-start').addEventListener('click', () => startRun(runSelection()));
+runExit.addEventListener('click', exitRun);
+
+function renderRunSplits(details, splits, first, unfinished) {
+  const times = splits.map((time, index) => `Level ${first + index + 1} · ${formatTime(time)}`);
+  if (unfinished !== undefined) times.push(`Level ${first + splits.length + 1} unfinished · ${formatTime(unfinished)}`);
+  details.querySelector('ol').replaceChildren(...times.map(time => {
+    const li = document.createElement('li');
+    li.textContent = time;
+    return li;
+  }));
+}
+
+function showRunFinish() {
+  const { phase, first, last, splits, mode, lives, total, levelTime, deaths } = challenge;
+  const final = phase !== 'between';
+  const success = phase === 'cleared';
+  recordMessage.hidden = true;
+  previousBest.hidden = true;
+  raceButton.hidden = true;
+  raceResult.hidden = true;
+  element('#retry').hidden = true;
+  runExit.hidden = !final;
+  element('#finish-level').textContent = `${runModes[mode]} · Levels ${first + 1}–${last + 1}`;
+  element('#result').textContent = success ? 'Run cleared!' : final ? 'Out of lives' : 'Level cleared!';
+  const lossLabel = mode === 'lives' ? 'Lives lost ' : 'Retries ';
+  element('#finish-time').textContent = final
+    ? `Total ${formatTime(total)} · ${splits.length}/${last - first + 1} cleared · ${lossLabel}${deaths}`
+    : `Level ${challenge.level + 1} ${formatTime(levelTime)} · Total ${formatTime(total)}`;
+  element('#next').textContent = final ? 'Run again' : 'Next level';
+  runSplits.hidden = !final;
+  runSplits.open = false;
+  if (final) {
+    renderRunSplits(runSplits, splits, first, success ? undefined : levelTime);
+    const previous = lookupRun(mode, first, last);
+    const { latest, best, improved } = addRunResult(previous, challenge);
+    const results = { latest, best };
+    runRecords.set(previous.key, results);
+    try { localStorage.setItem(previous.key, JSON.stringify(results)); } catch { /* Keep the run for this session. */ }
+    if (improved || best) {
+      recordMessage.hidden = false;
+      recordMessage.textContent = improved ? 'New best for this range!' : 'Best total ' + formatTime(best.total);
+    }
+    if (success && lives !== null) element('#finish-time').textContent += ` · ${lives} lives left`;
+  }
+  updateRunClock(performance.now());
+  complete.setAttribute('data-campaign-run', '');
+  showFinishPanel();
+}
+
+function showFinishPanel() {
+  complete.hidden = false;
+  header.inert = true;
+  gameLayout.inert = true;
+  element('#next').focus({ preventScroll: true });
+}
+
+function retryAttempt(now) {
+  if (challenge && attemptStarted !== null) {
+    endRunAttempt(challenge, elapsedTime(now), false);
+    if (challenge.phase === 'failed') {
+      closeSettings();
+      state.finished = true;
+      clearHeldControls();
+      showRunFinish();
+      return;
+    }
+  }
+  restart(raceGhost);
+}
 
 load(0);
 level.addEventListener('click', () => setPicker(levelList.hidden));
@@ -497,7 +675,7 @@ settings.addEventListener('click', event => {
   if (event.target === settings) closeSettings();
 });
 for (const button of [element('#restart'), element('#restart-level')]) {
-  button.addEventListener('click', () => restart(raceGhost));
+  button.addEventListener('click', () => retryAttempt(performance.now()));
 }
 element('#retry').addEventListener('click', () => restart());
 raceButton.addEventListener('click', () => {
@@ -505,7 +683,12 @@ raceButton.addEventListener('click', () => {
   if (ghost) restart(ghost);
 });
 element('#next').addEventListener('click', () => {
-  if (state.level.customKey) void openEditor();
+  if (challenge) {
+    if (challenge.phase === 'between') {
+      nextRunLevel(challenge);
+      load(challenge.level);
+    } else startRun(challenge);
+  } else if (state.level.customKey) void openEditor();
   else load((state.index + 1) % rooms.length);
 });
 function requestJump() {
@@ -817,13 +1000,16 @@ function startCelebration(now) {
       return { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 35, size: 3 + index % 4, color: index % 3 };
     }),
   };
+  if (challenge) {
+    endRunAttempt(challenge, Math.max(1, elapsedTime(now)), true);
+    showRunFinish();
+    return;
+  }
+  element('#retry').hidden = false;
   element('#finish-level').textContent = customKey ? name : levelTitle(state.index);
   element('#result').textContent = finalRoom ? 'All rooms cleared' : 'Level cleared!';
   element('#next').textContent = customKey ? 'Back to editor' : finalRoom ? 'Play again' : 'Next level →';
-  complete.hidden = false;
-  header.inert = true;
-  gameLayout.inert = true;
-  element('#next').focus({ preventScroll: true });
+  showFinishPanel();
 }
 
 function drawCelebration(now) {
@@ -968,9 +1154,9 @@ function frame(now) {
     }
     if (outcome === 'fall' || outcome === 'hazard') {
       playCue('death');
-      restart(raceGhost);
+      retryAttempt(now);
       if (outcome === 'hazard') hazardFlash = 0.28;
-      report('Try again.');
+      if (!state.finished) report('Try again.');
     }
     if (outcome === 'finish') {
       const { sections, sectionLabel = 'Room' } = state.level;
