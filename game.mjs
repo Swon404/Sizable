@@ -78,7 +78,7 @@ function formatTime(hundredths) {
 }
 
 function recordKey() {
-  const { name, recordVersion } = state.room;
+  const { name, recordVersion } = rooms[state.index];
   return recordVersion ? `sizable-best:${name}:v${recordVersion}` : `sizable-best:${name}`;
 }
 
@@ -104,8 +104,8 @@ function readGhost() {
     const candidate = JSON.parse(localStorage.getItem(key));
     if (candidate && Number.isSafeInteger(candidate.time) && candidate.time > 0 &&
         Array.isArray(candidate.frames) && candidate.frames.length >= 2 && candidate.frames.length <= ghostSampleLimit &&
-        candidate.frames.every((frame, index, frames) => Array.isArray(frame) && frame.length === 5 &&
-          frame.every(Number.isFinite) && frame[0] >= 0 && frame[3] > 0 && frame[4] > 0 &&
+        candidate.frames.every((frame, index, frames) => Array.isArray(frame) && (frame.length === 5 || frame.length === 6) &&
+          frame.every(Number.isFinite) && (frame.length === 5 || Number.isInteger(frame[5]) && frame[5] >= 0) && frame[0] >= 0 && frame[3] > 0 && frame[4] > 0 &&
           (index === 0 ? frame[0] === 0 : frame[0] > frames[index - 1][0]))) saved = candidate;
   } catch { /* A saved time can exist without a ghost recording. */ }
   sessionGhosts.set(key, saved);
@@ -119,6 +119,7 @@ function captureGhost(now, final = false) {
   if (previous && !final && elapsed - previous[0] < ghostSampleInterval) return;
   const { x, y, w, h } = state.player;
   const frame = [elapsed, x, y, w, h].map(Math.round);
+  if (rooms[state.index].sections) frame.push(state.section);
   if (previous?.[0] === elapsed) recording[recording.length - 1] = frame;
   else if (recording.length < ghostSampleLimit) recording.push(frame);
   else recording = null;
@@ -249,7 +250,9 @@ function setPicker(open) {
 }
 
 function updateLevelLabel() {
-  level.textContent = `Level ${state.index + 1} · ${state.room.name}`;
+  const { name, sections } = rooms[state.index];
+  const lock = sections ? ` / Lock ${state.section + 1}/${sections.length}` : '';
+  level.textContent = `Level ${state.index + 1} · ${name}${lock}`;
   for (const [index, button] of [...levelList.children].entries()) {
     button.setAttribute('aria-current', String(index === state.index));
   }
@@ -586,9 +589,10 @@ function drawRaceGhost(now) {
   const { frames } = raceGhost;
   if (elapsed > frames[frames.length - 1][0] + 300) return;
   while (ghostCursor + 1 < frames.length && frames[ghostCursor + 1][0] <= elapsed) ghostCursor++;
-  const [time, x, y, w, h] = frames[ghostCursor];
+  const [time, x, y, w, h, section = 0] = frames[ghostCursor];
+  if (section !== state.section) return;
   const next = frames[ghostCursor + 1];
-  const mix = next && Math.hypot(next[1] - x, next[2] - y) < 72 ? Math.max(0, (elapsed - time) / (next[0] - time)) : 0;
+  const mix = next && (next[5] ?? 0) === section && Math.hypot(next[1] - x, next[2] - y) < 72 ? Math.max(0, (elapsed - time) / (next[0] - time)) : 0;
   const [left, top, width, height] = [x, y, w, h].map((value, index) => next ? value + (next[index + 1] - value) * mix : value);
   ctx.save();
   ctx.globalAlpha = 0.65;
@@ -694,7 +698,8 @@ function drawRoomObjects(room) {
 function startCelebration(now) {
   resizeHolds.clear();
   recordFinish(now);
-  const { flag, name } = state.room;
+  const { flag } = state.room;
+  const { name } = rooms[state.index];
   const finalRoom = state.index === rooms.length - 1;
   celebration = {
     start: now,
@@ -775,6 +780,13 @@ function draw(now) {
     drawBox({ x, y: room.special ? y + h - 5 : y, w, h: 5 }, palette.shade, palette.red);
     drawBox({ x: x + 5, y: room.special ? y + h - 5 - cap : y + 5, w: w - 10, h: cap }, palette.red, palette.red, palette.glow);
   }
+  for (const [index, button] of (room.orderedSwitches || []).entries()) {
+    const { x, y, w, h } = button;
+    const lit = index < state.lockProgress;
+    const color = lit ? palette.flag : state.platePressed ? palette.red : palette.edge;
+    drawBox({ x, y, w, h: 5 }, palette.shade, color);
+    drawBox({ x: x + 5, y: y + 5, w: w - 10, h: lit ? 5 : h - 5 }, color, color, state.platePressed ? palette.glow : 0);
+  }
   if (room.gate) drawGate(room.gate, !state.opened, palette.red, state.gatePending || state.gateTime > 0 && state.gateTime < 0.45);
   for (const platform of room.redPlatforms || []) drawGate(platform, !state.opened, palette.red, state.gatePending);
   if (room.blue) drawGate(room.blue, state.opened, '#5895ff');
@@ -834,13 +846,30 @@ function frame(now) {
     if (gateWasOpen !== state.opened) playCue(!state.opened && (state.room.timed || state.room.gateDuration || state.room.plate) ? 'close' : 'switch');
     if (gateTime > 0.45 && state.gateTime <= 0.45 && state.gateTime > 0) playCue('warning');
     jump = false;
+    if (state.lockFeedback) {
+      if (gateWasOpen === state.opened && state.lockProgress) playCue('switch');
+      report(state.lockFeedback);
+      state.lockFeedback = '';
+    }
     if (outcome === 'fall' || outcome === 'hazard') {
       playCue('death');
       load(state.index, raceGhost);
       if (outcome === 'hazard') hazardFlash = 0.28;
       report('Try again.');
     }
-    if (outcome === 'finish') startCelebration(now);
+    if (outcome === 'finish') {
+      const sections = rooms[state.index].sections;
+      if (sections && state.section + 1 < sections.length) {
+        state = start(state.index, state.section + 1);
+        clearHeldControls();
+        fitRoomView();
+        updateLevelLabel();
+        captureGhost(now, true);
+        report('Lock cleared. ' + state.room.name + '.');
+      } else {
+        startCelebration(now);
+      }
+    }
   }
   if (!state.finished) {
     updateRunClock(now);
