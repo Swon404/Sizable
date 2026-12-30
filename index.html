@@ -19,12 +19,7 @@
         <span>Best <span id="best-time">—</span></span>
         <span id="ghost-target" hidden>Ghost <span id="ghost-time"></span></span>
       </div>
-      <div class="settings">
-        <label>Theme <select id="theme"><option value="neon">Neon</option><option value="light">Light</option></select></label>
-        <label hidden><input id="music-toggle" type="checkbox" checked> Music</label>
-        <label hidden><input id="effects-toggle" type="checkbox" checked> Effects</label>
-        <button id="restart">Restart room</button>
-      </div>
+      <button id="settings-toggle" aria-haspopup="dialog" aria-controls="settings" aria-expanded="false">Settings</button>
     </header>
     <div class="game-layout">
       <div class="stage-slot">
@@ -34,22 +29,6 @@
           <div id="choices" role="group" aria-label="Choose where to shrink" hidden>
             <button data-choice="top" aria-label="Stay on top" title="Stay on top"><span aria-hidden="true">↑</span></button>
             <button data-choice="below" aria-label="Drop below" title="Drop below"><span aria-hidden="true">↓</span></button>
-          </div>
-          <div id="complete" class="finish-screen" hidden>
-            <div class="finish-card">
-              <span class="finish-emblem" aria-hidden="true"></span>
-              <p id="finish-level"></p>
-              <h2 id="result"></h2>
-              <p id="finish-time"></p>
-              <p id="record-message" hidden></p>
-              <p id="previous-best" hidden></p>
-              <p id="race-result" hidden></p>
-              <div class="finish-actions">
-                <button id="retry">Retry</button>
-                <button id="race" hidden>Race best ghost</button>
-                <button id="next"></button>
-              </div>
-            </div>
           </div>
         </section>
       </div>
@@ -68,6 +47,36 @@
     </div>
     <p class="keyboard">Keyboard: A / D move · Space jumps · ← / → change width · ↓ / ↑ change height · R resets size</p>
     <p id="status" role="status"></p>
+    <dialog id="settings" aria-labelledby="settings-title">
+      <div class="settings-panel">
+        <h2 id="settings-title">Settings</h2>
+        <label>Theme <select id="theme"><option value="neon">Neon</option><option value="light">Light</option></select></label>
+        <div class="sound-settings">
+          <label hidden><input id="music-toggle" type="checkbox" checked> Music</label>
+          <label hidden><input id="effects-toggle" type="checkbox" checked> Effects</label>
+        </div>
+        <div class="finish-actions">
+          <button id="restart">Restart room</button>
+          <button id="resume" autofocus>Back to game</button>
+        </div>
+      </div>
+    </dialog>
+    <div id="complete" class="finish-screen" role="dialog" aria-modal="true" aria-labelledby="result" hidden>
+      <div class="finish-card">
+        <span class="finish-emblem" aria-hidden="true"></span>
+        <p id="finish-level"></p>
+        <h2 id="result"></h2>
+        <p id="finish-time"></p>
+        <p id="record-message" hidden></p>
+        <p id="previous-best" hidden></p>
+        <p id="race-result" hidden></p>
+        <div class="finish-actions">
+          <button id="retry">Retry</button>
+          <button id="race" hidden>Race best ghost</button>
+          <button id="next"></button>
+        </div>
+      </div>
+    </div>
   </main>
   <audio id="background-music" src="audio/music.wav" preload="none" loop></audio>
   <script type="module" src="game.mjs"></script>

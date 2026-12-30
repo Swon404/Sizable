@@ -10,6 +10,10 @@ const ctx = canvas.getContext('2d');
 const level = element('#level');
 const levelList = element('#level-list');
 const theme = element('#theme');
+const settings = element('#settings');
+const settingsToggle = element('#settings-toggle');
+const header = element('header');
+const gameLayout = element('.game-layout');
 const hint = element('#hint');
 const choices = element('#choices');
 const complete = element('#complete');
@@ -41,6 +45,7 @@ let messageUntil = 0;
 let hazardFlash = 0;
 let celebration = null;
 let attemptStarted = null;
+let settingsOpenedAt = null;
 let bestTime = null;
 let recording = [];
 let raceGhost = null;
@@ -112,14 +117,14 @@ function captureGhost(now, final = false) {
 }
 
 function beginAttempt() {
-  if (!state.finished && attemptStarted === null) {
+  if (!state.finished && !settings.open && attemptStarted === null) {
     attemptStarted = performance.now();
     captureGhost(attemptStarted);
   }
 }
 
 function elapsedTime(now) {
-  return attemptStarted === null ? 0 : Math.max(0, Math.floor((now - attemptStarted) / 10));
+  return attemptStarted === null ? 0 : Math.max(0, Math.floor(((settingsOpenedAt ?? now) - attemptStarted) / 10));
 }
 
 function updateRunClock(now) {
@@ -187,13 +192,17 @@ function report(message) {
   messageUntil = performance.now() + 2400;
 }
 
-function setPicker(open) {
-  levelList.hidden = !open;
-  level.setAttribute('aria-expanded', String(open));
+function clearHeldControls() {
   keys.clear();
   pointers.clear();
   resizeHolds.clear();
   jump = false;
+}
+
+function setPicker(open) {
+  levelList.hidden = !open;
+  level.setAttribute('aria-expanded', String(open));
+  clearHeldControls();
   if (open) levelList.children[state.index].focus({ preventScroll: true });
   else if (document.activeElement === level || levelList.contains(document.activeElement)) document.activeElement.blur();
 }
@@ -205,7 +214,16 @@ function updateLevelLabel() {
   }
 }
 
+function closeSettings() {
+  if (!settings.open) return;
+  if (attemptStarted !== null && settingsOpenedAt !== null) attemptStarted += performance.now() - settingsOpenedAt;
+  settingsOpenedAt = null;
+  settings.close();
+  settingsToggle.setAttribute('aria-expanded', 'false');
+}
+
 function load(index, ghost = null) {
+  closeSettings();
   state = start(index);
   selectLevelMusic(index);
   attemptStarted = null;
@@ -220,6 +238,8 @@ function load(index, ghost = null) {
   setPicker(false);
   updateLevelLabel();
   complete.hidden = true;
+  header.inert = false;
+  gameLayout.inert = false;
   celebration = null;
   choices.hidden = true;
   preview = '';
@@ -280,7 +300,7 @@ function changeSize(axis, amount) {
 }
 
 function beginResize(id, axis, amount) {
-  if (state.finished || !levelList.hidden || resizeHolds.has(id)) return;
+  if (state.finished || settings.open || !levelList.hidden || resizeHolds.has(id)) return;
   if (state.choices) {
     if (axis === 'height') resizeHolds.set(id, { axis, amount, next: Infinity, repeated: false });
     return;
@@ -310,13 +330,27 @@ element('.level-picker').addEventListener('focusout', event => {
   if (!levelList.hidden && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setPicker(false);
 });
 const playSurface = element('main');
-for (const type of ['contextmenu', 'selectstart', 'dragstart']) {
+for (const type of ['contextmenu', 'selectstart', 'dragstart', 'dblclick']) {
   playSurface.addEventListener(type, event => {
     if (!(event.target instanceof HTMLSelectElement)) event.preventDefault();
   });
 }
 document.addEventListener('pointerdown', event => {
   if (!levelList.hidden && !event.target.closest('.level-picker')) setPicker(false);
+});
+settingsToggle.addEventListener('click', () => {
+  setPicker(false);
+  settingsOpenedAt = performance.now();
+  settings.showModal();
+  settingsToggle.setAttribute('aria-expanded', 'true');
+});
+element('#resume').addEventListener('click', closeSettings);
+settings.addEventListener('cancel', event => {
+  event.preventDefault();
+  closeSettings();
+});
+settings.addEventListener('click', event => {
+  if (event.target === settings) closeSettings();
 });
 element('#restart').addEventListener('click', () => load(state.index, raceGhost));
 element('#retry').addEventListener('click', () => load(state.index));
@@ -364,6 +398,7 @@ for (const button of document.querySelectorAll('[data-hold]')) {
 }
 
 window.addEventListener('keydown', event => {
+  if (settings.open || event.target === settingsToggle && ['Space', 'Enter'].includes(event.code)) return;
   if (!levelList.hidden) {
     const { code } = event;
     if (['ArrowUp', 'ArrowDown', 'Escape'].includes(code)) {
@@ -464,7 +499,7 @@ function drawGhost({ x, y, w, h }) {
 
 function drawRaceGhost(now) {
   if (!raceGhost || state.finished) return;
-  const elapsed = attemptStarted === null ? 0 : now - attemptStarted;
+  const elapsed = attemptStarted === null ? 0 : (settingsOpenedAt ?? now) - attemptStarted;
   const { frames } = raceGhost;
   if (elapsed > frames[frames.length - 1][0] + 300) return;
   while (ghostCursor + 1 < frames.length && frames[ghostCursor + 1][0] <= elapsed) ghostCursor++;
@@ -592,6 +627,8 @@ function startCelebration(now) {
   element('#result').textContent = finalRoom ? 'All rooms cleared' : 'Level cleared!';
   element('#next').textContent = finalRoom ? 'Play again' : 'Next level →';
   complete.hidden = false;
+  header.inert = true;
+  gameLayout.inert = true;
   element('#next').focus({ preventScroll: true });
 }
 
@@ -690,7 +727,7 @@ function frame(now) {
   repeatResize(now);
   while (accumulator >= 1 / 120) {
     accumulator -= 1 / 120;
-    if (attemptStarted === null || state.finished) continue;
+    if (attemptStarted === null || state.finished || settings.open) continue;
     const held = [...pointers.values()];
     const left = keys.has('KeyA') || held.includes('left');
     const right = keys.has('KeyD') || held.includes('right');
@@ -710,7 +747,7 @@ function frame(now) {
   }
   if (!state.finished) {
     updateRunClock(now);
-    captureGhost(now);
+    if (!settings.open) captureGhost(now);
   }
   if (status.textContent && now > messageUntil) status.textContent = '';
   element('[data-hold="left"]').classList.toggle('pressed', keys.has('KeyA') || [...pointers.values()].includes('left'));
