@@ -309,6 +309,12 @@ level.addEventListener('click', () => setPicker(levelList.hidden));
 element('.level-picker').addEventListener('focusout', event => {
   if (!levelList.hidden && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setPicker(false);
 });
+const playSurface = element('main');
+for (const type of ['contextmenu', 'selectstart', 'dragstart']) {
+  playSurface.addEventListener(type, event => {
+    if (!(event.target instanceof HTMLSelectElement)) event.preventDefault();
+  });
+}
 document.addEventListener('pointerdown', event => {
   if (!levelList.hidden && !event.target.closest('.level-picker')) setPicker(false);
 });

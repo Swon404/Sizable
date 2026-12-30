@@ -3,6 +3,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--text); font: 600 15px system-ui, sans-serif; }
 main { width: min(1120px, 100%); margin: auto; padding: clamp(8px, 2vw, 24px); }
+main, main * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 header, .settings, .movement { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 header { padding-bottom: 12px; }
 h1 { margin: 0 8px 0 0; letter-spacing: -.05em; font-size: clamp(27px, 5vw, 45px); }
@@ -23,7 +24,7 @@ button { cursor: pointer; touch-action: manipulation; user-select: none; }
 button:active, button.highlight, button:focus-visible, select:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -2px; }
 button:disabled { opacity: .45; cursor: default; }
 .stage { position: relative; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; }
-canvas { display: block; width: 100%; height: auto; }
+canvas { display: block; width: 100%; height: auto; touch-action: none; }
 .controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 12px 0 0; }
 .movement { gap: 5px; flex-wrap: nowrap; }
 .movement button, .jump { min-height: 56px; font-size: clamp(20px, 4vw, 31px); touch-action: none; }
@@ -63,4 +64,34 @@ canvas { display: block; width: 100%; height: auto; }
 .keyboard, #status { color: var(--muted); margin: 8px 0 0; font-size: 13px; }
 @media (pointer: coarse) { .keyboard { display: none; } .size button { min-height: 44px; min-width: 40px; } }
 @media (max-width: 550px) { .settings { margin-left: 0; } header { gap: 6px; } }
-@media (pointer: coarse) { main { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); padding-bottom: max(8px, env(safe-area-inset-bottom)); } .finish-actions button { min-height: 40px; } }
+@media (pointer: coarse) {
+  main { padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  .finish-actions button { min-height: 40px; }
+  button, canvas { -webkit-tap-highlight-color: transparent; }
+}
+@media (orientation: landscape) and (max-height: 540px) and (pointer: coarse) {
+  main { width: 100%; height: 100svh; height: 100dvh; display: flex; flex-direction: column; }
+  header { flex: none; gap: 4px 8px; padding-bottom: 5px; }
+  h1 { font-size: 23px; }
+  #level, .settings button, .settings select { min-height: 32px; padding: 3px 6px; }
+  .settings { gap: 5px; margin-left: auto; font-size: 12px; }
+  .settings label { white-space: nowrap; }
+  .time-panel { gap: 8px; font-size: 12px; }
+  .game-layout {
+    flex: 1; min-height: 0; display: grid; gap: 6px;
+    grid-template-columns: 92px minmax(0, 1fr) 126px;
+    grid-template-rows: minmax(0, 1fr) 54px;
+    grid-template-areas: 'move room size' 'move room jump';
+  }
+  .stage-slot { grid-area: room; container-type: size; display: grid; place-items: center; min-height: 0; }
+  .stage { width: min(100%, calc((100cqh - 2px) * 2.16)); }
+  .controls { display: contents; }
+  .movement { grid-area: move; align-self: end; gap: 4px; padding-bottom: 6px; }
+  .movement button { min-width: 44px; min-height: 48px; }
+  .size { grid-area: size; align-self: end; grid-template-columns: 1fr repeat(2, 44px); font-size: 12px; }
+  .size button { min-height: 44px; }
+  #reset-size { min-height: 32px; }
+  .jump { grid-area: jump; align-self: start; width: 100%; min-width: 0; min-height: 48px; font-size: 20px; }
+  #hint { padding: 4px 7px; font-size: 12px; }
+  #status { min-height: 15px; margin: 2px 0 0; font-size: 11px; }
+}

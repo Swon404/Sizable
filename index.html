@@ -26,41 +26,45 @@
         <button id="restart">Restart room</button>
       </div>
     </header>
-    <section class="stage" aria-label="Game">
-      <canvas width="972" height="450" aria-label="Sizable puzzle room"></canvas>
-      <div id="hint" hidden></div>
-      <div id="choices" role="group" aria-label="Choose where to shrink" hidden>
-        <button data-choice="top" aria-label="Stay on top" title="Stay on top"><span aria-hidden="true">↑</span></button>
-        <button data-choice="below" aria-label="Drop below" title="Drop below"><span aria-hidden="true">↓</span></button>
-      </div>
-      <div id="complete" class="finish-screen" hidden>
-        <div class="finish-card">
-          <span class="finish-emblem" aria-hidden="true"></span>
-          <p id="finish-level"></p>
-          <h2 id="result"></h2>
-          <p id="finish-time"></p>
-          <p id="record-message" hidden></p>
-          <p id="previous-best" hidden></p>
-          <p id="race-result" hidden></p>
-          <div class="finish-actions">
-            <button id="retry">Retry</button>
-            <button id="race" hidden>Race best ghost</button>
-            <button id="next"></button>
+    <div class="game-layout">
+      <div class="stage-slot">
+        <section class="stage" aria-label="Game">
+          <canvas width="972" height="450" aria-label="Sizable puzzle room"></canvas>
+          <div id="hint" hidden></div>
+          <div id="choices" role="group" aria-label="Choose where to shrink" hidden>
+            <button data-choice="top" aria-label="Stay on top" title="Stay on top"><span aria-hidden="true">↑</span></button>
+            <button data-choice="below" aria-label="Drop below" title="Drop below"><span aria-hidden="true">↓</span></button>
           </div>
+          <div id="complete" class="finish-screen" hidden>
+            <div class="finish-card">
+              <span class="finish-emblem" aria-hidden="true"></span>
+              <p id="finish-level"></p>
+              <h2 id="result"></h2>
+              <p id="finish-time"></p>
+              <p id="record-message" hidden></p>
+              <p id="previous-best" hidden></p>
+              <p id="race-result" hidden></p>
+              <div class="finish-actions">
+                <button id="retry">Retry</button>
+                <button id="race" hidden>Race best ghost</button>
+                <button id="next"></button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div class="controls">
+        <div class="movement">
+          <button data-hold="left" aria-label="Move left"><span class="control-icon arrow left" aria-hidden="true"></span></button>
+          <button data-hold="right" aria-label="Move right"><span class="control-icon arrow" aria-hidden="true"></span></button>
         </div>
+        <div class="size">
+          <span>Width</span><button data-resize="width,-1" aria-label="Decrease width">−</button><button data-resize="width,1" aria-label="Increase width">+</button>
+          <span>Height</span><button data-resize="height,-1" aria-label="Decrease height">−</button><button data-resize="height,1" aria-label="Increase height">+</button>
+          <button id="reset-size">Reset size</button>
+        </div>
+        <button class="jump" id="jump"><span class="control-icon leap" aria-hidden="true"></span> Jump</button>
       </div>
-    </section>
-    <div class="controls">
-      <div class="movement">
-        <button data-hold="left" aria-label="Move left"><span class="control-icon arrow left" aria-hidden="true"></span></button>
-        <button data-hold="right" aria-label="Move right"><span class="control-icon arrow" aria-hidden="true"></span></button>
-      </div>
-      <div class="size">
-        <span>Width</span><button data-resize="width,-1" aria-label="Decrease width">−</button><button data-resize="width,1" aria-label="Increase width">+</button>
-        <span>Height</span><button data-resize="height,-1" aria-label="Decrease height">−</button><button data-resize="height,1" aria-label="Increase height">+</button>
-        <button id="reset-size">Reset size</button>
-      </div>
-      <button class="jump" id="jump"><span class="control-icon leap" aria-hidden="true"></span> Jump</button>
     </div>
     <p class="keyboard">Keyboard: A / D move · Space jumps · ← / → change width · ↓ / ↑ change height · R resets size</p>
     <p id="status" role="status"></p>
