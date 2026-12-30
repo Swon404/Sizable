@@ -423,9 +423,10 @@ raceButton.addEventListener('click', () => {
 });
 element('#next').addEventListener('click', () => load((state.index + 1) % rooms.length));
 function requestJump() {
-  if (settings.open || state.finished || state.choices || !levelList.hidden) return;
+  if (settings.open || state.finished || state.choices || !levelList.hidden) return false;
   beginAttempt();
   jump = true;
+  return true;
 }
 
 element('#jump').addEventListener('pointerdown', event => { event.preventDefault(); requestJump(); });
@@ -474,9 +475,15 @@ for (const button of document.querySelectorAll('[data-hold]')) {
 }
 
 window.addEventListener('keydown', event => {
-  if (settings.open || event.target === settingsToggle && ['Space', 'Enter'].includes(event.code)) return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement) return;
+  const { code } = event;
+  if (code === 'Space' && !(event.target instanceof HTMLInputElement)) {
+    event.preventDefault();
+    if (!event.repeat && requestJump()) keys.add(code);
+    return;
+  }
+  if (settings.open) return;
   if (!levelList.hidden) {
-    const { code } = event;
     if (['ArrowUp', 'ArrowDown', 'Escape'].includes(code)) {
       event.preventDefault();
       if (code === 'Escape') setPicker(false);
@@ -489,25 +496,22 @@ window.addEventListener('keydown', event => {
     }
     return;
   }
-  if (event.target instanceof HTMLSelectElement || event.altKey || event.ctrlKey || event.metaKey) return;
   if (state.finished) return;
-  const { code } = event;
   if (state.choices) {
     if (['ArrowUp', 'ArrowDown'].includes(code)) event.preventDefault();
     if (code === 'ArrowUp') selectDestination('top');
     if (code === 'ArrowDown') selectDestination('below');
     return;
   }
-  if (code === 'Space' && event.target instanceof HTMLButtonElement) event.target.blur();
-  if (sizeKeys[code] || ['Space', 'KeyA', 'KeyD'].includes(code)) event.preventDefault();
-  if (['Space', 'KeyA', 'KeyD', 'KeyR'].includes(code) && !event.repeat) beginAttempt();
+  if (sizeKeys[code] || code === 'KeyA' || code === 'KeyD') event.preventDefault();
+  if (['KeyA', 'KeyD', 'KeyR'].includes(code) && !event.repeat) beginAttempt();
   keys.add(code);
   if (event.repeat) return;
-  if (code === 'Space') requestJump();
   if (sizeKeys[code]) beginResize(code, ...sizeKeys[code]);
   if (code === 'KeyR') { report(resetSize(state)); syncChoices(); }
 });
 window.addEventListener('keyup', event => {
+  if (event.code === 'Space' && event.target instanceof HTMLButtonElement) event.preventDefault();
   keys.delete(event.code);
   endResize(event.code, true);
 });
