@@ -19,6 +19,7 @@
         <span>Best <span id="best-time">—</span></span>
         <span id="ghost-target" hidden>Ghost <span id="ghost-time"></span></span>
       </div>
+      <button id="restart-level">Reset level</button>
       <button id="settings-toggle" aria-haspopup="dialog" aria-controls="settings" aria-expanded="false">Settings</button>
     </header>
     <div class="game-layout">
@@ -39,8 +40,12 @@
         </div>
         <div class="resize-controls">
           <div class="size">
-            <span>Width</span><button data-resize="width,-1" aria-label="Decrease width">−</button><button data-resize="width,1" aria-label="Increase width">+</button>
-            <span>Height</span><button data-resize="height,-1" aria-label="Decrease height">−</button><button data-resize="height,1" aria-label="Increase height">+</button>
+            <div class="dimension">
+              <span>Width</span><button data-resize="width,-1" aria-label="Decrease width">−</button><button data-resize="width,1" aria-label="Increase width">+</button>
+            </div>
+            <div class="dimension">
+              <span>Height</span><button data-resize="height,-1" aria-label="Decrease height">−</button><button data-resize="height,1" aria-label="Increase height">+</button>
+            </div>
           </div>
           <button id="reset-size">Reset size</button>
         </div>
@@ -48,10 +53,7 @@
       </div>
     </div>
     <p class="keyboard">Keyboard: A / D move · Space jumps · ← / → change width · ↓ / ↑ change height · R resets size</p>
-    <div class="game-help">
-      <p class="landscape-tip">Tap the playfield to jump</p>
-      <p id="status" role="status"></p>
-    </div>
+    <p id="status" role="status"></p>
     <dialog id="settings" aria-labelledby="settings-title">
       <div class="settings-panel">
         <h2 id="settings-title">Settings</h2>

@@ -8,13 +8,13 @@ const canvas = element('canvas');
 canvas.width = roomWidth;
 canvas.height = roomHeight;
 const ctx = canvas.getContext('2d');
+let roomView = { x: 0, y: 0, scale: 1 };
 const level = element('#level');
 const levelList = element('#level-list');
 const theme = element('#theme');
 const settings = element('#settings');
 const settingsToggle = element('#settings-toggle');
 const iphonePreview = element('#iphone-preview');
-const landscapeTip = element('.landscape-tip');
 const header = element('header');
 const gameLayout = element('.game-layout');
 const hint = element('#hint');
@@ -196,8 +196,19 @@ function updateLandscape() {
     playSurface.style.setProperty('--iphone-height', `${iphoneScreen.height}px`);
     playSurface.style.setProperty('--iphone-scale', scale);
   }
-  landscapeTip.textContent = iphonePreview.checked && !landscapeTouch.matches
-    ? 'Click or tap the playfield to jump' : 'Tap the playfield to jump';
+}
+
+function fitRoomView() {
+  const landscape = playSurface.hasAttribute('data-landscape');
+  const resolution = Math.min(window.devicePixelRatio || 1, 2);
+  const width = landscape ? Math.round(canvas.clientWidth * resolution) : roomWidth;
+  const height = landscape ? Math.round(canvas.clientHeight * resolution) : roomHeight;
+  if (!width || !height || canvas.width === width && canvas.height === height) return;
+  canvas.width = width;
+  canvas.height = height;
+  const scale = Math.min(width / roomWidth, height / roomHeight);
+  roomView = { x: (width - roomWidth * scale) / 2, y: (height - roomHeight * scale) / 2, scale };
+  if (state.choices) syncChoices();
 }
 
 try { setTheme(localStorage.getItem('sizable-theme')); } catch { setTheme('neon'); }
@@ -213,6 +224,7 @@ iphonePreview.addEventListener('change', () => {
 landscapeTouch.addEventListener('change', updateLandscape);
 window.addEventListener('resize', updateLandscape);
 updateLandscape();
+new ResizeObserver(fitRoomView).observe(canvas);
 
 function report(message) {
   status.textContent = message;
@@ -287,8 +299,10 @@ function syncChoices() {
     const { player, room } = state;
     const endpoint = destination === 'top' ? room.special.y - cell : room.button.y - cell;
     button.disabled = !target;
-    button.style.left = `${(player.x + player.w) / roomWidth * 100}%`;
-    button.style.top = `${(target ? target.y + target.h / 2 : endpoint) / roomHeight * 100}%`;
+    const x = roomView.x + (player.x + player.w) * roomView.scale;
+    const y = roomView.y + (target ? target.y + target.h / 2 : endpoint) * roomView.scale;
+    button.style.left = `${x / canvas.width * 100}%`;
+    button.style.top = `${y / canvas.height * 100}%`;
   }
   if (wasHidden) {
     const first = choices.querySelector('button:not(:disabled)');
@@ -399,7 +413,9 @@ settings.addEventListener('cancel', event => {
 settings.addEventListener('click', event => {
   if (event.target === settings) closeSettings();
 });
-element('#restart').addEventListener('click', () => load(state.index, raceGhost));
+for (const button of [element('#restart'), element('#restart-level')]) {
+  button.addEventListener('click', () => load(state.index, raceGhost));
+}
 element('#retry').addEventListener('click', () => load(state.index));
 raceButton.addEventListener('click', () => {
   const ghost = readGhost();
@@ -716,6 +732,16 @@ function drawCelebration(now) {
 
 function draw(now) {
   const { room, player } = state;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = palette.background;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (roomView.x || roomView.y) {
+    ctx.fillStyle = palette.shade;
+    ctx.globalAlpha = 0.23;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.globalAlpha = 1;
+  }
+  ctx.setTransform(roomView.scale, 0, 0, roomView.scale, roomView.x, roomView.y);
   ctx.fillStyle = palette.background;
   ctx.fillRect(0, 0, roomWidth, roomHeight);
   ctx.fillStyle = palette.grid;
@@ -759,6 +785,9 @@ function draw(now) {
   drawBox(player, palette.player, palette.playerEdge, palette.glow);
   const below = room.special && player.y >= room.special.y + room.special.h && !state.through;
   let message = !state.finished && state.elapsed < 7 ? room.instruction || '' : '';
+  if (!message && attemptStarted === null && playSurface.hasAttribute('data-landscape')) {
+    message = iphonePreview.checked && !landscapeTouch.matches ? 'Click or tap the playfield to jump' : 'Tap the playfield to jump';
+  }
   if (teaching) message = 'Press Height + to grow through';
   if (below) message = 'Press Height + to grow back through';
   if (state.through && state.opened && !state.choices) message = 'Press Height − to choose where to shrink';

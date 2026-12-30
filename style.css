@@ -10,6 +10,7 @@ header { padding-bottom: 12px; }
 h1 { margin: 0 8px 0 0; letter-spacing: -.05em; font-size: clamp(27px, 5vw, 45px); }
 h1::before { content: '▦'; color: var(--accent); margin-right: .25em; }
 #settings-toggle { margin-left: auto; }
+#restart-level { display: none; }
 .time-panel { display: flex; gap: 12px; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .time-panel span span, #finish-time { font-variant-numeric: tabular-nums; color: var(--text); }
 #ghost-target, #race-result { color: var(--accent); }
@@ -39,6 +40,7 @@ canvas { display: block; width: 100%; height: auto; touch-action: none; }
 .control-icon.leap { clip-path: polygon(50% 0, 96% 48%, 69% 48%, 69% 66%, 31% 66%, 31% 48%, 4% 48%, 50% 0, 50% 80%, 79% 80%, 79% 94%, 21% 94%, 21% 80%, 50% 80%); }
 .size button[data-resize] { touch-action: none; background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 10%, var(--panel)), var(--panel)); }
 .size { display: grid; grid-template-columns: auto repeat(2, minmax(36px, 1fr)); gap: 3px; align-items: center; }
+.dimension { display: contents; }
 .resize-controls { display: grid; gap: 3px; }
 .size button, #reset-size { min-height: 36px; padding: 0 4px; }
 .size button[data-resize] { font-size: 21px; }
@@ -71,8 +73,7 @@ canvas { display: block; width: 100%; height: auto; touch-action: none; }
 @keyframes reveal-finish { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rise-finish { from { transform: translateY(12px) scale(.95); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .finish-screen:not([hidden]), .finish-card { animation: none; } }
-.keyboard, #status, .landscape-tip { color: var(--muted); margin: 8px 0 0; font-size: 13px; }
-.landscape-tip { display: none; }
+.keyboard, #status { color: var(--muted); margin: 8px 0 0; font-size: 13px; }
 @media (pointer: coarse) { .keyboard { display: none; } .size button, #reset-size { min-height: 44px; min-width: 40px; } }
 @media (max-width: 550px) { header { gap: 6px; } }
 @media (pointer: coarse) {
@@ -80,7 +81,7 @@ canvas { display: block; width: 100%; height: auto; touch-action: none; }
   .finish-actions button { min-height: 40px; }
   button, canvas { -webkit-tap-highlight-color: transparent; }
 }
-main[data-landscape] { width: 100%; height: 100svh; height: 100dvh; display: flex; flex-direction: column; }
+main[data-landscape] { position: relative; width: 100%; height: 100svh; height: 100dvh; display: flex; flex-direction: column; }
 main[data-preview] {
   position: relative; width: var(--iphone-width); height: var(--iphone-height);
   padding: 8px 59px 20px; zoom: var(--iphone-scale, 1);
@@ -88,27 +89,40 @@ main[data-preview] {
 }
 [data-preview] .finish-screen:not([hidden]) { position: absolute; border-radius: inherit; }
 [data-landscape] #jump, [data-landscape] .keyboard, [data-landscape] #status:empty { display: none; }
-[data-landscape] .game-layout { flex: 1; min-height: 0; display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr) 156px; touch-action: none; }
-[data-landscape] .stage-slot { container-type: size; display: grid; place-items: center; min-height: 0; }
-[data-landscape] .stage { width: min(100%, calc((100cqh - 2px) * 2.16)); }
+[data-landscape] .game-layout { flex: 1; min-height: 0; display: grid; gap: 5px; grid-template-rows: minmax(0, 1fr) auto; touch-action: none; }
+[data-landscape] .stage, [data-landscape] canvas { width: 100%; height: 100%; }
 [data-landscape] .controls {
-  display: grid; grid-template-columns: 108px minmax(0, 1fr); grid-template-areas: 'sizes sizes' 'move reset';
-  gap: 4px; align-self: end; align-items: stretch; padding: 0;
+  container-type: inline-size; gap: 8px; padding: 0;
 }
-[data-landscape] .resize-controls { display: contents; }
-[data-landscape] .movement { grid-area: move; gap: 4px; }
-[data-landscape] .movement button { min-width: 52px; min-height: 54px; }
-[data-landscape] .size { grid-area: sizes; grid-template-columns: 1fr repeat(2, 44px); font-size: 12px; }
-[data-landscape] .size button { min-height: 44px; }
-[data-landscape] #reset-size { grid-area: reset; min-height: 44px; padding: 2px 3px; font-size: 11px; }
-[data-landscape] .game-help { display: flex; justify-content: center; flex: none; gap: 8px; }
-[data-landscape] .landscape-tip { display: block; }
-[data-landscape] header { flex: none; gap: 4px 8px; padding-bottom: 5px; }
+[data-landscape] .resize-controls, [data-landscape] .size, [data-landscape] .dimension { display: flex; align-items: center; }
+[data-landscape] .resize-controls, [data-landscape] .size { gap: clamp(6px, 2.5vw, 24px); }
+[data-landscape] .dimension, [data-landscape] .movement { gap: 4px; }
+[data-landscape] .movement button { min-width: 48px; min-height: 44px; }
+[data-landscape] .size { font-size: 13px; }
+[data-landscape] .size button { width: 44px; min-height: 44px; }
+[data-landscape] #reset-size { min-height: 44px; max-width: 54px; padding: 2px 4px; font-size: 12px; }
+[data-landscape] header { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px 8px; padding-bottom: 5px; }
 [data-landscape] h1 { font-size: 23px; }
-[data-landscape] #level, [data-landscape] #settings-toggle { min-height: 32px; padding: 3px 6px; }
-[data-landscape] .time-panel { gap: 8px; font-size: 12px; }
+[data-landscape] #restart-level { display: inline-block; white-space: nowrap; }
+[data-landscape] #settings-toggle { margin-left: clamp(4px, 3vw, 70px); }
+[data-landscape] #level, [data-landscape] #settings-toggle, [data-landscape] #restart-level { min-height: 32px; padding: 3px 6px; }
+[data-landscape] .time-panel { gap: 0 8px; max-width: min(29vw, 255px); flex-wrap: wrap; font-size: 12px; }
 [data-landscape] #hint { padding: 4px 7px; font-size: 12px; }
-[data-landscape] #status, [data-landscape] .landscape-tip { min-height: 15px; margin: 2px 0 0; font-size: 11px; }
+[data-landscape] #status { position: absolute; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px); left: 50%; transform: translateX(-50%); margin: 0; padding: 3px 6px; background: var(--page); border-radius: 5px; font-size: 11px; pointer-events: none; }
+[data-preview] #status { bottom: 68px; }
+[data-landscape] .level-picker { min-width: 0; }
+[data-landscape] #level { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 600px) {
+  [data-landscape] header { column-gap: 5px; }
+  [data-landscape] h1 { margin-right: 0; font-size: 18px; }
+  [data-landscape] :is(#level, #restart-level, #settings-toggle) { padding-inline: 4px; font-size: 12px; }
+  [data-landscape] .time-panel { font-size: 11px; }
+}
+@container (max-width: 470px) {
+  [data-landscape] .resize-controls, [data-landscape] .size { gap: 5px; }
+  [data-landscape] .dimension span { font-size: 11px; }
+  [data-landscape] .movement button, [data-landscape] .size button { width: 40px; min-width: 40px; }
+}
 [data-landscape] .finish-card { padding: 10px; }
 [data-landscape] .finish-emblem { width: 18px; }
 [data-landscape] #result { margin-bottom: 4px; font-size: 24px; }
