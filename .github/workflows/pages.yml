@@ -25,11 +25,16 @@ jobs:
       - uses: actions/configure-pages@v5
       - name: Prepare the playable site
         run: |
-          mkdir -p _site/audio
+          mkdir -p "_site/assets/$GITHUB_SHA" _site/audio
           for file in game.mjs physics.mjs rooms.mjs sound.mjs; do
             node --check "$file"
           done
-          cp index.html style.css game.mjs physics.mjs rooms.mjs sound.mjs _site/
+          cp style.css game.mjs physics.mjs rooms.mjs sound.mjs "_site/assets/$GITHUB_SHA/"
+          sed -e "s|name=\"sizable-build\" content=\"local\"|name=\"sizable-build\" content=\"$GITHUB_SHA\"|" \
+              -e "s|href=\"style.css\"|href=\"assets/$GITHUB_SHA/style.css\"|" \
+              -e "s|import('./game.mjs')|import('./assets/$GITHUB_SHA/game.mjs')|" \
+              index.html > _site/index.html
+          printf '{"version":"%s"}\n' "$GITHUB_SHA" > _site/version.json
           cp audio/cues.wav audio/music.wav audio/music-{2,3,4,5}.wav _site/audio/
       - uses: actions/upload-pages-artifact@v4
         with:

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="sizable-build" content="local">
   <title>Sizable</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -86,7 +87,68 @@
       </div>
     </div>
   </main>
+  <aside class="build-notice" id="update-notice" hidden aria-label="Sizable update">
+    <span role="status">A new Sizable version is ready.</span>
+    <button id="apply-update">Update now</button>
+    <button id="dismiss-update">Later</button>
+  </aside>
+  <aside class="build-notice" id="startup-notice" hidden aria-label="Sizable startup error">
+    <span role="alert">Sizable couldn’t start.</span>
+    <button id="restart-app">Reload latest version</button>
+  </aside>
   <audio id="background-music" src="audio/music.wav" preload="none" loop></audio>
-  <script type="module" src="game.mjs"></script>
+  <script>
+    (() => {
+      const current = document.querySelector('meta[name="sizable-build"]').content;
+      const updates = document.querySelector('#update-notice');
+      const startup = document.querySelector('#startup-notice');
+      let available = '';
+      let dismissed = '';
+      let lastCheck = 0;
+      let checking = false;
+
+      function reloadLatest() {
+        const url = new URL(location.href);
+        url.searchParams.set('v', available || Date.now().toString());
+        location.replace(url);
+      }
+
+      async function checkVersion() {
+        if (current === 'local' || document.hidden || checking || Date.now() - lastCheck < 1500) return;
+        checking = true;
+        lastCheck = Date.now();
+        try {
+          const url = new URL('./version.json', location.href);
+          url.searchParams.set('check', lastCheck.toString());
+          const response = await fetch(url, { cache: 'no-store' });
+          if (!response.ok) return;
+          const { version } = await response.json();
+          if (typeof version !== 'string' || !/^[a-f0-9]{40}$/.test(version)) return;
+          available = version === current ? '' : version;
+          updates.hidden = !available || available === dismissed || !startup.hidden;
+        } catch {
+          // Keep the running game available when the update check is offline.
+        } finally {
+          checking = false;
+        }
+      }
+
+      document.querySelector('#apply-update').addEventListener('click', reloadLatest);
+      document.querySelector('#restart-app').addEventListener('click', reloadLatest);
+      document.querySelector('#dismiss-update').addEventListener('click', () => {
+        dismissed = available;
+        updates.hidden = true;
+      });
+      window.addEventListener('focus', checkVersion);
+      window.addEventListener('pageshow', checkVersion);
+      document.addEventListener('visibilitychange', checkVersion);
+      void checkVersion();
+      import('./game.mjs').catch(error => {
+        console.error('Sizable could not start.', error);
+        updates.hidden = true;
+        startup.hidden = false;
+      });
+    })();
+  </script>
 </body>
 </html>
