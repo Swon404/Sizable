@@ -285,17 +285,14 @@ export function tick(state, movement, jump, dt) {
     if (room.circuit?.switches.includes(hit) && !state.opened) {
       if (!state.platePressed) {
         state.lockFeedback = 'Put the crate on the plate to power the switches.';
-      } else if (!state.lockInput.includes(hit.symbol)) {
-        const { order } = room.circuit;
+      } else if (hit.symbol === room.circuit.order[state.lockInput.length]) {
         state.lockInput.push(hit.symbol);
-        if (state.lockInput.length < order.length) {
-          state.lockFeedback = `Recorded ${state.lockInput.length} of ${order.length} switches.`;
-        } else if (order.every((symbol, index) => state.lockInput[index] === symbol)) {
-          state.lockFeedback = 'Sequence accepted. The gate is open.';
-        } else {
-          state.lockInput.length = 0;
-          state.lockFeedback = 'Sequence rejected. Check both clue plates and try again.';
-        }
+        state.lockFeedback = state.lockInput.length === room.circuit.order.length
+          ? 'All switches correct. Gate open!'
+          : `Correct switch. ${state.lockInput.length} of ${room.circuit.order.length}.`;
+      } else {
+        state.lockInput.length = 0;
+        state.lockFeedback = 'Wrong switch. Start the sequence again.';
       }
     }
   }

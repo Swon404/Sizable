@@ -627,10 +627,10 @@ function drawCircuit({ switches, clues }) {
   ctx.textAlign = 'center';
   const ink = palette === palettes.light ? palette.background : palette.playerEdge;
   for (const { x, y, w, h, symbol } of switches) {
-    const recorded = state.lockInput.includes(symbol);
-    const color = state.opened ? palette.flag : recorded ? palette.player : state.platePressed ? palette.red : palette.edge;
+    const correct = state.lockInput.includes(symbol);
+    const color = correct ? palette.flag : state.platePressed ? palette.red : palette.edge;
     drawBox({ x, y, w, h: 5 }, palette.shade, color);
-    drawBox({ x: x + 5, y: y + 5, w: w - 10, h: recorded ? 5 : h - 5 }, color, color, state.platePressed ? palette.glow : 0);
+    drawBox({ x: x + 5, y: y + 5, w: w - 10, h: correct ? 5 : h - 5 }, color, color, state.platePressed ? palette.glow : 0);
     drawBox({ x, y: y - 37, w, h: 34 }, palette.shade);
     ctx.fillStyle = ink;
     ctx.font = 'bold 30px system-ui';
