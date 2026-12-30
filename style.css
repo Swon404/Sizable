@@ -26,6 +26,7 @@ button:active, button.highlight, button:focus-visible, select:focus-visible { bo
 button:disabled { opacity: .45; cursor: default; }
 .stage { position: relative; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; }
 canvas { display: block; width: 100%; height: auto; touch-action: none; }
+.game-layout { --move-rail: 92px; --size-rail: 126px; --rail-gap: 6px; --control-row: 52px; }
 .controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 12px 0 0; }
 .movement { gap: 5px; flex-wrap: nowrap; }
 .movement button, .jump { min-height: 56px; font-size: clamp(20px, 4vw, 31px); touch-action: none; }
@@ -71,13 +72,21 @@ canvas { display: block; width: 100%; height: auto; touch-action: none; }
 @keyframes reveal-finish { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rise-finish { from { transform: translateY(12px) scale(.95); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .finish-screen:not([hidden]), .finish-card { animation: none; } }
-.keyboard, #status { color: var(--muted); margin: 8px 0 0; font-size: 13px; }
+.keyboard, #status, .landscape-tip { color: var(--muted); margin: 8px 0 0; font-size: 13px; }
+.landscape-tip { display: none; }
 @media (pointer: coarse) { .keyboard { display: none; } .size button { min-height: 44px; min-width: 40px; } }
 @media (max-width: 550px) { header { gap: 6px; } }
 @media (pointer: coarse) {
   main { padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
   .finish-actions button { min-height: 40px; }
   button, canvas { -webkit-tap-highlight-color: transparent; }
+}
+@media (orientation: landscape) and (pointer: coarse) {
+  #jump { display: none; }
+  .game-layout { touch-action: none; }
+  .game-help { display: flex; justify-content: center; flex: none; gap: 8px; }
+  .landscape-tip { display: block; }
+  #status:empty { display: none; }
 }
 @media (orientation: landscape) and (max-height: 540px) and (pointer: coarse) {
   main { width: 100%; height: 100svh; height: 100dvh; display: flex; flex-direction: column; }
@@ -86,25 +95,31 @@ canvas { display: block; width: 100%; height: auto; touch-action: none; }
   #level, #settings-toggle { min-height: 32px; padding: 3px 6px; }
   .time-panel { gap: 8px; font-size: 12px; }
   .game-layout {
-    flex: 1; min-height: 0; display: grid; gap: 6px;
-    grid-template-columns: 92px minmax(0, 1fr) 126px;
-    grid-template-rows: minmax(0, 1fr) 54px;
-    grid-template-areas: 'move room size' 'move room jump';
+    flex: 1; min-height: 0; display: grid; gap: var(--rail-gap);
+    grid-template-columns: var(--move-rail) minmax(0, 1fr) var(--size-rail);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'move room size';
   }
   .stage-slot { grid-area: room; container-type: size; display: grid; place-items: center; min-height: 0; }
   .stage { width: min(100%, calc((100cqh - 2px) * 2.16)); }
   .controls { display: contents; }
   .movement { grid-area: move; align-self: end; gap: 4px; padding-bottom: 6px; }
   .movement button { min-width: 44px; min-height: 48px; }
-  .size { grid-area: size; align-self: end; grid-template-columns: 1fr repeat(2, 44px); font-size: 12px; }
+  .size { grid-area: size; align-self: end; grid-template-columns: 1fr repeat(2, 44px); font-size: 12px; padding-bottom: 6px; }
   .size button { min-height: 44px; }
   #reset-size { min-height: 32px; }
-  .jump { grid-area: jump; align-self: start; width: 100%; min-width: 0; min-height: 48px; font-size: 20px; }
   #hint { padding: 4px 7px; font-size: 12px; }
-  #status { min-height: 15px; margin: 2px 0 0; font-size: 11px; }
+  #status, .landscape-tip { min-height: 15px; margin: 2px 0 0; font-size: 11px; }
   .finish-card { padding: 10px; }
   .finish-emblem { width: 18px; }
   #result { margin-bottom: 4px; font-size: 24px; }
   #finish-level, #finish-time, #record-message, #previous-best, #race-result { margin-bottom: 3px; font-size: 12px; line-height: 1.25; }
   .finish-actions button, #next { min-height: 40px; font-size: 13px; }
+  .game-layout.controls-below { display: flex; flex-direction: column; gap: 4px; }
+  .controls-below .stage-slot { flex: 1; }
+  .controls-below .controls { display: flex; justify-content: space-between; padding: 0; flex: 0 0 calc(var(--control-row) - 4px); }
+  .controls-below .movement, .controls-below .size { align-self: center; padding-bottom: 0; }
+  .controls-below .size { grid-template-columns: auto repeat(2, 44px) auto repeat(2, 44px) auto; column-gap: 4px; }
+  .controls-below .size > span:nth-of-type(2) { margin-left: 5px; }
+  .controls-below #reset-size { grid-column: auto; min-height: 44px; margin-left: 3px; }
 }

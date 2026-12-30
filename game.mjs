@@ -55,12 +55,29 @@ const sessionGhosts = new Map();
 const ghostSampleInterval = 50;
 const ghostSampleLimit = 12000;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const landscapeTouch = matchMedia('(orientation: landscape) and (pointer: coarse)');
+const compactLandscape = matchMedia('(orientation: landscape) and (max-height: 540px) and (pointer: coarse)');
 const keys = new Set();
 const pointers = new Map();
 const resizeHolds = new Map();
 const resizeHoldDelay = 300;
 const resizeRepeatInterval = 65;
 const sizeKeys = { ArrowLeft: ['width', -1], ArrowRight: ['width', 1], ArrowDown: ['height', -1], ArrowUp: ['height', 1] };
+
+function fitLandscapeControls() {
+  if (!compactLandscape.matches) return;
+  const { width, height } = gameLayout.getBoundingClientRect();
+  const styles = getComputedStyle(gameLayout);
+  const pixels = name => parseFloat(styles.getPropertyValue(name));
+  const rails = pixels('--move-rail') + pixels('--size-rail') + 2 * pixels('--rail-gap');
+  const roomAspect = roomWidth / roomHeight;
+  const beside = Math.min(width - rails, height * roomAspect);
+  const below = Math.min(width, (height - pixels('--control-row')) * roomAspect);
+  gameLayout.classList.toggle('controls-below', width >= 440 && below > beside);
+}
+
+new ResizeObserver(fitLandscapeControls).observe(gameLayout);
+compactLandscape.addEventListener('change', fitLandscapeControls);
 
 function formatTime(hundredths) {
   const minutes = Math.floor(hundredths / 6000);
@@ -359,8 +376,20 @@ raceButton.addEventListener('click', () => {
   if (ghost) load(state.index, ghost);
 });
 element('#next').addEventListener('click', () => load((state.index + 1) % rooms.length));
-element('#jump').addEventListener('pointerdown', event => { event.preventDefault(); beginAttempt(); jump = true; });
-element('#jump').addEventListener('click', event => { if (event.detail === 0) { beginAttempt(); jump = true; } });
+function requestJump() {
+  if (settings.open || state.finished || state.choices || !levelList.hidden) return;
+  beginAttempt();
+  jump = true;
+}
+
+element('#jump').addEventListener('pointerdown', event => { event.preventDefault(); requestJump(); });
+element('#jump').addEventListener('click', event => { if (event.detail === 0) requestJump(); });
+gameLayout.addEventListener('pointerdown', event => {
+  if (!landscapeTouch.matches || event.pointerType !== 'touch' ||
+      event.target.closest('button, input, select, a, [role="button"]')) return;
+  event.preventDefault();
+  requestJump();
+});
 element('#reset-size').addEventListener('click', () => { beginAttempt(); report(resetSize(state)); syncChoices(); });
 
 for (const button of document.querySelectorAll('[data-resize]')) {
@@ -427,7 +456,7 @@ window.addEventListener('keydown', event => {
   if (['Space', 'KeyA', 'KeyD', 'KeyR'].includes(code) && !event.repeat) beginAttempt();
   keys.add(code);
   if (event.repeat) return;
-  if (code === 'Space') jump = true;
+  if (code === 'Space') requestJump();
   if (sizeKeys[code]) beginResize(code, ...sizeKeys[code]);
   if (code === 'KeyR') { report(resetSize(state)); syncChoices(); }
 });

@@ -1,6 +1,6 @@
 # Sizable
 
-A browser puzzle platformer about resizing a cube. Use A and D to move, Space to jump, the left and right arrows to resize width, and the up and down arrows to resize height. On an iPhone, use the touch controls. Landscape gives the room more space.
+A browser puzzle platformer about resizing a cube. Use A and D to move, Space to jump, the left and right arrows to resize width, and the up and down arrows to resize height. On a phone in landscape, tap the playfield to jump. In portrait, use the Jump button.
 
 Clear a room to record a ghost. Choose **Race best ghost** on the finish screen to race the fastest recorded clear for that room. Best times and ghosts are saved in the current browser.
 
