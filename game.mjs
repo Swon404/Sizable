@@ -56,7 +56,6 @@ const ghostSampleInterval = 50;
 const ghostSampleLimit = 12000;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const landscapeTouch = matchMedia('(orientation: landscape) and (pointer: coarse)');
-const compactLandscape = matchMedia('(orientation: landscape) and (max-height: 540px) and (pointer: coarse)');
 const keys = new Set();
 const pointers = new Map();
 const resizeHolds = new Map();
@@ -64,20 +63,6 @@ const resizeHoldDelay = 300;
 const resizeRepeatInterval = 65;
 const sizeKeys = { ArrowLeft: ['width', -1], ArrowRight: ['width', 1], ArrowDown: ['height', -1], ArrowUp: ['height', 1] };
 
-function fitLandscapeControls() {
-  if (!compactLandscape.matches) return;
-  const { width, height } = gameLayout.getBoundingClientRect();
-  const styles = getComputedStyle(gameLayout);
-  const pixels = name => parseFloat(styles.getPropertyValue(name));
-  const rails = pixels('--move-rail') + pixels('--size-rail') + 2 * pixels('--rail-gap');
-  const roomAspect = roomWidth / roomHeight;
-  const beside = Math.min(width - rails, height * roomAspect);
-  const below = Math.min(width, (height - pixels('--control-row')) * roomAspect);
-  gameLayout.classList.toggle('controls-below', width >= 440 && below > beside);
-}
-
-new ResizeObserver(fitLandscapeControls).observe(gameLayout);
-compactLandscape.addEventListener('change', fitLandscapeControls);
 
 function formatTime(hundredths) {
   const minutes = Math.floor(hundredths / 6000);
