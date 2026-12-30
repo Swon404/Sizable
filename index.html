@@ -89,7 +89,7 @@
     </div>
   </main>
   <aside class="build-notice" id="update-notice" hidden aria-label="Sizable update">
-    <span role="status">A new Sizable version is ready.</span>
+    <span role="status">A new version of Sizable is ready. Update now?</span>
     <button id="apply-update">Update now</button>
     <button id="dismiss-update">Later</button>
   </aside>
@@ -110,18 +110,21 @@
 
       function reloadLatest() {
         const url = new URL(location.href);
-        url.searchParams.set('v', available || Date.now().toString());
+        url.searchParams.set('v', Date.now().toString());
         location.replace(url);
       }
 
-      async function checkVersion() {
-        if (current === 'local' || document.hidden || checking || Date.now() - lastCheck < 1500) return;
+      async function checkVersion(minimumInterval = 0) {
+        const now = Date.now();
+        if (document.hidden || checking || now - lastCheck < minimumInterval) return;
         checking = true;
-        lastCheck = Date.now();
+        lastCheck = now;
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 8000);
         try {
           const url = new URL('./version.json', location.href);
           url.searchParams.set('check', lastCheck.toString());
-          const response = await fetch(url, { cache: 'no-store' });
+          const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
           if (!response.ok) return;
           const { version } = await response.json();
           if (typeof version !== 'string' || !/^[a-f0-9]{40}$/.test(version)) return;
@@ -130,6 +133,7 @@
         } catch {
           // Keep the running game available when the update check is offline.
         } finally {
+          window.clearTimeout(timeout);
           checking = false;
         }
       }
@@ -140,10 +144,17 @@
         dismissed = available;
         updates.hidden = true;
       });
-      window.addEventListener('focus', checkVersion);
-      window.addEventListener('pageshow', checkVersion);
-      document.addEventListener('visibilitychange', checkVersion);
-      void checkVersion();
+      if (current !== 'local') {
+        const onForeground = () => void checkVersion();
+        window.addEventListener('focus', onForeground);
+        window.addEventListener('pageshow', onForeground);
+        window.addEventListener('online', onForeground);
+        document.addEventListener('visibilitychange', onForeground);
+        // An installed app can return to the foreground without delivering a focus event.
+        window.addEventListener('pointerdown', () => void checkVersion(5000), { passive: true });
+        window.setInterval(() => void checkVersion(5000), 30000);
+        void checkVersion();
+      }
       import('./game.mjs').catch(error => {
         console.error('Sizable could not start.', error);
         updates.hidden = true;

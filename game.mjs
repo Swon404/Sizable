@@ -31,9 +31,14 @@ const recordMessage = element('#record-message');
 const previousBest = element('#previous-best');
 const heightPlus = element('[data-resize="height,1"]');
 const status = element('#status');
-for (const [index, room] of rooms.entries()) {
+function levelTitle(index) {
+  const { name, bonus } = rooms[index];
+  return `${bonus ? 'Bonus Level' : 'Level'} ${index + 1} \u00b7 ${name}`;
+}
+
+for (const index of rooms.keys()) {
   const button = document.createElement('button');
-  button.textContent = `${index + 1} · ${room.name}`;
+  button.textContent = levelTitle(index);
   button.addEventListener('click', () => load(index));
   levelList.append(button);
 }
@@ -250,9 +255,9 @@ function setPicker(open) {
 }
 
 function updateLevelLabel() {
-  const { name, sections } = rooms[state.index];
-  const lock = sections ? ` / Lock ${state.section + 1}/${sections.length}` : '';
-  level.textContent = `Level ${state.index + 1} · ${name}${lock}`;
+  const { bonus, sections } = rooms[state.index];
+  const chamber = sections ? ` / ${bonus ? 'Lock' : 'Room'} ${state.section + 1}/${sections.length}` : '';
+  level.textContent = levelTitle(state.index) + chamber;
   for (const [index, button] of [...levelList.children].entries()) {
     button.setAttribute('aria-current', String(index === state.index));
   }
@@ -699,7 +704,6 @@ function startCelebration(now) {
   resizeHolds.clear();
   recordFinish(now);
   const { flag } = state.room;
-  const { name } = rooms[state.index];
   const finalRoom = state.index === rooms.length - 1;
   celebration = {
     start: now,
@@ -711,7 +715,7 @@ function startCelebration(now) {
       return { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 35, size: 3 + index % 4, color: index % 3 };
     }),
   };
-  element('#finish-level').textContent = `Level ${state.index + 1} · ${name}`;
+  element('#finish-level').textContent = levelTitle(state.index);
   element('#result').textContent = finalRoom ? 'All rooms cleared' : 'Level cleared!';
   element('#next').textContent = finalRoom ? 'Play again' : 'Next level →';
   complete.hidden = false;
@@ -865,7 +869,7 @@ function frame(now) {
         fitRoomView();
         updateLevelLabel();
         captureGhost(now, true);
-        report('Lock cleared. ' + state.room.name + '.');
+        report((rooms[state.index].bonus ? 'Lock' : 'Room') + ' cleared. ' + state.room.name + '.');
       } else {
         startCelebration(now);
       }

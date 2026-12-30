@@ -155,6 +155,7 @@ export const rooms = [
   },
   {
     name: 'Cargo squeeze',
+    bonus: true,
     recordVersion: 2,
     instruction: 'Leave the cargo on its plate, squeeze through, then jump when the burner goes dark.',
     spawn: { x: 108, y: 396 },
@@ -168,23 +169,40 @@ export const rooms = [
   },
   {
     name: 'Vanishing platforms',
-    recordVersion: 3,
-    instruction: 'Cross right to hit the switch, then climb back left to the flag.',
-    spawn: { x: 108, y: 306 },
-    stone: [ceiling, box(0, 306, 180, 144), box(0, 72, 342, 36), box(702, 216, 270, 234),
-      box(828, 18, 36, 108), box(180, 432, 522, 18)],
-    toggle: box(828, 126, 36, 18),
-    gate: box(198, 18, 36, 54),
-    blue: box(612, 180, 54, 18),
-    platforms: [
-      { ...box(234, 270, 90, 36), kind: 'log', delay: 1 },
-      ...quicksand(378, 234, 4),
-      { ...box(522, 216, 72, 36), kind: 'log', delay: 0.8 },
-      ...quicksand(504, 144, 3),
-      { ...box(396, 108, 54, 36), kind: 'log', delay: 0.8 },
+    recordVersion: 4,
+    sections: [
+      {
+        name: 'Vanishing platforms',
+        instruction: 'Cross right to hit the switch, then climb back left to the flag.',
+        spawn: { x: 108, y: 306 },
+        stone: [ceiling, box(0, 306, 180, 144), box(0, 72, 342, 36), box(702, 216, 270, 234),
+          box(828, 18, 36, 108), box(180, 432, 522, 18)],
+        toggle: box(828, 126, 36, 18),
+        gate: box(198, 18, 36, 54),
+        blue: box(612, 180, 54, 18),
+        platforms: [
+          { ...box(234, 270, 90, 36), kind: 'log', delay: 1 },
+          ...quicksand(378, 234, 4),
+          { ...box(522, 216, 72, 36), kind: 'log', delay: 0.8 },
+          ...quicksand(504, 144, 3),
+          { ...box(396, 108, 54, 36), kind: 'log', delay: 0.8 },
+        ],
+        spikes: [box(180, 414, 522, 18)],
+        flag: flag(90, 72),
+      },
+      {
+        name: 'The collapsing return',
+        instruction: 'Shrink before the switch. Sprint left through the tunnel and jump up to the gate.',
+        spawn: { x: 900, y: 360 },
+        stone: [ceiling, box(576, 360, 396, 90), box(612, 18, 144, 324),
+          box(270, 432, 306, 18), box(0, 252, 270, 198)],
+        timed: { ...box(810, 342, 36, 18), duration: 4.15 },
+        gate: box(108, 18, 36, 234),
+        platforms: [{ ...box(450, 324, 72, 36), kind: 'log', delay: 0.55 }, ...quicksand(324, 288, 4)],
+        spikes: [box(270, 414, 306, 18)],
+        flag: flag(54, 252),
+      },
     ],
-    spikes: [box(180, 414, 522, 18)],
-    flag: flag(90, 72),
   },
   {
     name: 'Cargo launch',
@@ -290,6 +308,7 @@ export const rooms = [
   },
   {
     name: finalSprint.name,
+    bonus: true,
     recordVersion: 3,
     sections: [
       {
