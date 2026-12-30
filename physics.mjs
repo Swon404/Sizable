@@ -1,0 +1,291 @@
+import { cell, normalSize, roomHeight, roomWidth, rooms } from './rooms.mjs';
+
+export const normal = normalSize;
+const minimum = cell;
+const maximum = 7 * normal;
+const increment = cell;
+const speed = 214;
+const gravity = 1020;
+const jumpSpeed = 321;
+const epsilon = 0.00001;
+
+export function overlaps(a, b) {
+  return a.x < b.x + b.w - epsilon && a.x + a.w > b.x + epsilon &&
+    a.y < b.y + b.h - epsilon && a.y + a.h > b.y + epsilon;
+}
+
+export function start(index) {
+  const room = rooms[index];
+  return {
+    index, room, opened: false, finished: false, through: null, choices: null,
+    movable: room.movable ? { ...room.movable } : null,
+    platforms: (room.platforms || []).map(platform => ({ ...platform, contact: 0, absent: 0 })),
+    elapsed: 0, gateTime: 0, gatePending: false, platePressed: false, flash: 0,
+    player: { x: room.spawn.x - normal / 2, y: room.spawn.y - normal, w: normal, h: normal, vy: 0, grounded: true },
+  };
+}
+
+function solids(state, through = state.through, includeMovable = true) {
+  const { room } = state;
+  const blocks = [...room.stone];
+  if (room.gate && !state.opened) blocks.push(room.gate);
+  if (room.special && !through) blocks.push(room.special);
+  if (room.button && !room.special) blocks.push(room.button);
+  if (room.toggle) blocks.push(room.toggle);
+  if (room.blue && state.opened) blocks.push(room.blue);
+  if (includeMovable && state.movable) blocks.push(state.movable);
+  blocks.push(...state.platforms.filter(platform => !platform.absent && platform.y < roomHeight));
+  return blocks;
+}
+
+function fitPush(state, shape, direction, blocks) {
+  const block = state.movable;
+  if (!block || !overlaps(shape, block)) return block;
+  const moved = { ...block };
+  if (direction === 'up') moved.y = shape.y - block.h;
+  if (direction === 'right') moved.x = shape.x + shape.w;
+  if (direction === 'left') moved.x = shape.x - block.w;
+  return fits(moved, blocks) ? moved : null;
+}
+
+function setGate(state, opened) {
+  const blocking = opened ? state.room.blue : state.room.gate;
+  if (blocking && (overlaps(state.player, blocking) || state.movable && overlaps(state.movable, blocking))) return false;
+  if (state.opened !== opened) state.flash = 0.24;
+  state.opened = opened;
+  return true;
+}
+
+function fits(candidate, blocks) {
+  return candidate.x >= -epsilon && candidate.x + candidate.w <= roomWidth + epsilon &&
+    candidate.y >= -epsilon && !blocks.some(block => overlaps(candidate, block));
+}
+
+export function onSpecial(state) {
+  const { player, room: { special } } = state;
+  const center = player.x + player.w / 2;
+  return !!special && player.w <= special.w + epsilon && Math.abs(player.y + player.h - special.y) < 1 &&
+    center >= special.x && center <= special.x + special.w;
+}
+
+function alignedBelow(state) {
+  const { player, room: { special } } = state;
+  return !!special && player.y >= special.y + special.h - epsilon &&
+    player.x >= special.x - epsilon && player.x + player.w <= special.x + special.w + epsilon;
+}
+
+function prepareChoices(state) {
+  const { special, button } = state.room;
+  const { player } = state;
+  const height = Math.min(normal, player.h - increment);
+  const x = player.x;
+  const top = { ...player, x, y: special.y - height, h: height };
+  const below = { ...player, x, y: button.y - height, h: height };
+  const blocks = solids(state, false);
+  state.choices = {
+    top: fits(top, blocks) ? top : null,
+    below: fits(below, blocks) ? below : null,
+  };
+  return 'Choose where to shrink.';
+}
+
+export function choose(state, destination) {
+  const shape = state.choices?.[destination];
+  if (!shape) return false;
+  Object.assign(state.player, shape, { vy: 0, grounded: false });
+  state.through = null;
+  state.choices = null;
+  return true;
+}
+
+function resizeTo(state, axis, target) {
+  const { room, player } = state;
+  const key = axis === 'width' ? 'w' : 'h';
+  const startingSize = player[key];
+  const size = Math.max(minimum, Math.min(maximum, target));
+  if (size === startingSize) return '';
+  if (axis === 'height' && state.through && size < startingSize) return prepareChoices(state);
+
+  const growing = size > startingSize;
+  const growDown = axis === 'height' && growing && (onSpecial(state) || state.through === 'down');
+  const passThrough = state.through || growDown || (axis === 'height' && growing && alignedBelow(state));
+  const blocks = solids(state, passThrough, false);
+  if (growDown && !state.opened) blocks.push(room.button);
+  const candidate = amount => {
+    if (axis === 'width') return { ...player, w: amount, x: player.x + (startingSize - amount) / 2 };
+    const x = growDown ? room.special.x + (room.special.w - player.w) / 2 : player.x;
+    return { ...player, x, h: amount, y: growDown ? player.y : player.y + startingSize - amount };
+  };
+  const pushDirection = axis === 'height' ? 'up' : state.movable?.x < player.x ? 'left' : 'right';
+  const canResizeTo = amount => {
+    const shape = candidate(amount);
+    return fits(shape, blocks) && (!state.movable || fitPush(state, shape, pushDirection, blocks));
+  };
+  let achieved = size;
+  if (!canResizeTo(size)) {
+    let low = 0;
+    let high = 1;
+    for (let step = 0; step < 18; step++) {
+      const middle = (low + high) / 2;
+      if (canResizeTo(startingSize + (size - startingSize) * middle)) low = middle;
+      else high = middle;
+    }
+    achieved = startingSize + (size - startingSize) * low;
+  }
+  if (Math.abs(achieved - startingSize) < 0.02) return 'No more room.';
+  if (state.movable) state.movable = fitPush(state, candidate(achieved), pushDirection, blocks);
+  Object.assign(player, candidate(achieved));
+  if (passThrough && overlaps(player, room.special)) state.through = growDown ? 'down' : state.through || 'up';
+  updateFloorButton(state);
+  return Math.abs(achieved - size) > 0.02 ? 'No more room.' : '';
+}
+
+export function resize(state, axis, direction) {
+  if (state.finished || state.choices) return '';
+  return resizeTo(state, axis, state.player[axis === 'width' ? 'w' : 'h'] + direction * increment);
+}
+
+export function resetSize(state) {
+  if (state.finished || state.choices) return '';
+  const ordered = state.player.w > normal ? ['width', 'height'] : ['height', 'width'];
+  let message = '';
+  for (const axis of ordered) {
+    message = resizeTo(state, axis, normal) || message;
+    if (state.choices) break;
+  }
+  return message;
+}
+
+function updateFloorButton(state) {
+  const { room, player } = state;
+  if (!room.special || state.opened) return;
+  const { button } = room;
+  if (player.x < button.x + button.w && player.x + player.w > button.x &&
+      player.y < button.y && player.y + player.h >= button.y - 0.05) setGate(state, true);
+}
+
+function standingOn(player, platform) {
+  return Math.abs(player.y + player.h - platform.y) < 0.1 &&
+    player.x < platform.x + platform.w && player.x + player.w > platform.x;
+}
+
+function advanceLogs(state, dt) {
+  const { player } = state;
+  for (const log of state.platforms) {
+    if (!log.falling || log.y >= roomHeight) continue;
+    const carryingPlayer = standingOn(player, log);
+    log.fallSpeed = Math.min(180, log.fallSpeed + 420 * dt);
+    log.y += log.fallSpeed * dt;
+    if (carryingPlayer) {
+      player.y = log.y - player.h;
+      player.vy = 0;
+      player.grounded = true;
+    }
+  }
+}
+
+function stepTriggers(state, dt) {
+  const { room, player, movable } = state;
+  const restsOn = (shape, block) => shape.x < block.x + block.w && shape.x + shape.w > block.x &&
+    Math.abs(shape.y + shape.h - (block.y + block.h)) < 0.1;
+  if (room.plate) {
+    state.platePressed = Boolean(movable && restsOn(movable, room.plate));
+    state.gatePending = !setGate(state, state.platePressed);
+  }
+  if (room.timed) {
+    const pressing = restsOn(player, room.timed);
+    if (pressing && !state.pressing) {
+      setGate(state, true);
+      state.gateTime = room.timed.duration;
+      state.gatePending = false;
+    }
+    state.pressing = pressing;
+    if (state.opened) {
+      state.gateTime = Math.max(0, state.gateTime - dt);
+      if (state.gateTime === 0) state.gatePending = !setGate(state, false);
+    }
+  }
+  for (const platform of state.platforms) {
+    if (platform.falling) continue;
+    if (platform.absent) {
+      const ready = platform.absent <= dt;
+      platform.absent = ready ? (overlaps(player, platform) ? dt : 0) : platform.absent - dt;
+      continue;
+    }
+    if (standingOn(player, platform)) {
+      platform.contact += dt;
+      if (platform.contact >= platform.delay) {
+        if (platform.kind === 'log') {
+          platform.falling = true;
+          platform.fallSpeed = 0;
+        } else platform.absent = platform.recovery;
+        platform.contact = 0;
+      }
+    } else platform.contact = 0;
+  }
+}
+
+export function burnerActive(state) {
+  return state.elapsed % 2.8 < 1.1;
+}
+
+export function tick(state, movement, jump, dt) {
+  if (state.finished || state.choices) return null;
+  const { player, room } = state;
+  state.elapsed += dt;
+  state.flash = Math.max(0, state.flash - dt);
+  advanceLogs(state, dt);
+  let blocks = solids(state, state.through, false);
+  const horizontal = { ...player, x: Math.min(roomWidth - player.w, Math.max(0, player.x + movement * speed * dt)) };
+  if (!state.through) {
+    for (const block of blocks) {
+      if (overlaps(horizontal, block)) horizontal.x = movement < 0 ? block.x + block.w : block.x - player.w;
+    }
+    if (movement && state.movable) {
+      const pushed = fitPush(state, horizontal, movement < 0 ? 'left' : 'right', blocks);
+      if (pushed) state.movable = pushed;
+      else horizontal.x = movement < 0 ? state.movable.x + state.movable.w : state.movable.x - player.w;
+    }
+    player.x = horizontal.x;
+  }
+  blocks = solids(state);
+  if (jump && player.grounded && !state.through) player.vy = -jumpSpeed;
+  if (!state.through) {
+    const lowGravity = room.lowGravity && overlaps(player, room.lowGravity);
+    player.vy += (lowGravity ? gravity * 0.23 : gravity) * dt;
+    let y = player.y + player.vy * dt;
+    player.grounded = false;
+    let hit = null;
+    for (const block of blocks) {
+      if (!overlaps({ ...player, y }, block)) continue;
+      if (player.vy > 0) {
+        y = block.y - player.h;
+        player.grounded = true;
+      } else {
+        y = block.y + block.h;
+        hit = block;
+      }
+    }
+    if (Math.abs(y - (player.y + player.vy * dt)) > epsilon) player.vy = 0;
+    player.y = y;
+    if (hit === room.button && hit) setGate(state, true);
+    if (hit === room.toggle && hit) setGate(state, !state.opened);
+  }
+  if (state.movable) {
+    const block = state.movable;
+    const falling = { ...block, y: block.y + 210 * dt };
+    for (const platform of [...solids(state, false, false), player]) {
+      if (overlaps(falling, platform) && block.y + block.h <= platform.y + epsilon) falling.y = platform.y - block.h;
+    }
+    block.y = falling.y;
+  }
+  updateFloorButton(state);
+  stepTriggers(state, dt);
+  if (room.spikes?.some(spike => overlaps(player, spike)) || room.burner && burnerActive(state) && overlaps(player, room.burner)) return 'hazard';
+  if (player.y > roomHeight) return 'fall';
+  if (overlaps(player, room.flag)) {
+    state.finished = true;
+    return 'finish';
+  }
+  return null;
+}

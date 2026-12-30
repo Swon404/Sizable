@@ -1,0 +1,706 @@
+import { burnerActive, choose, onSpecial, resetSize, resize, start, tick } from './physics.mjs';
+import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
+import { playCue, selectLevelMusic } from './sound.mjs';
+
+const element = selector => document.querySelector(selector);
+const canvas = element('canvas');
+canvas.width = roomWidth;
+canvas.height = roomHeight;
+const ctx = canvas.getContext('2d');
+const level = element('#level');
+const levelList = element('#level-list');
+const theme = element('#theme');
+const hint = element('#hint');
+const choices = element('#choices');
+const complete = element('#complete');
+const runClock = element('#run-time');
+const bestClock = element('#best-time');
+const raceButton = element('#race');
+const raceResult = element('#race-result');
+const ghostTarget = element('#ghost-target');
+const recordMessage = element('#record-message');
+const heightPlus = element('[data-resize="height,1"]');
+const status = element('#status');
+for (const [index, room] of rooms.entries()) {
+  const button = document.createElement('button');
+  button.textContent = `${index + 1} · ${room.name}`;
+  button.addEventListener('click', () => load(index));
+  levelList.append(button);
+}
+const palettes = {
+  neon: { background: '#080c1d', grid: '#182040', tile: '#354166', edge: '#6877a8', shade: '#232e4d', player: '#08e4ef', playerEdge: '#b5fcff', red: '#ff4165', flag: '#68ffc1', special: '#ffbe52', specialShade: '#7e4c19', glow: 13 },
+  light: { background: '#fcf5e9', grid: '#e7dcc9', tile: '#68748c', edge: '#9da9bc', shade: '#505c73', player: '#087f88', playerEdge: '#053a4b', red: '#c83249', flag: '#146a4c', special: '#eeb449', specialShade: '#7d5017', glow: 0 },
+};
+
+let state = start(0);
+let palette = palettes.neon;
+let jump = false;
+let preview = '';
+let messageUntil = 0;
+let hazardFlash = 0;
+let celebration = null;
+let attemptStarted = null;
+let bestTime = null;
+let recording = [];
+let raceGhost = null;
+let ghostCursor = 0;
+const sessionRecords = new Map();
+const sessionGhosts = new Map();
+const ghostSampleInterval = 50;
+const ghostSampleLimit = 12000;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const keys = new Set();
+const pointers = new Map();
+const resizeHolds = new Map();
+const resizeHoldDelay = 300;
+const resizeRepeatInterval = 65;
+const sizeKeys = { ArrowLeft: ['width', -1], ArrowRight: ['width', 1], ArrowDown: ['height', -1], ArrowUp: ['height', 1] };
+
+function formatTime(hundredths) {
+  const minutes = Math.floor(hundredths / 6000);
+  const seconds = String(Math.floor(hundredths / 100) % 60).padStart(2, '0');
+  const fraction = String(hundredths % 100).padStart(2, '0');
+  return `${minutes}:${seconds}.${fraction}`;
+}
+
+function recordKey() {
+  const { name, recordVersion } = state.room;
+  return recordVersion ? `sizable-best:${name}:v${recordVersion}` : `sizable-best:${name}`;
+}
+
+function readBest() {
+  const key = recordKey();
+  if (sessionRecords.has(key)) return sessionRecords.get(key);
+  try {
+    const saved = Number(localStorage.getItem(key));
+    if (Number.isSafeInteger(saved) && saved > 0) return saved;
+  } catch { /* The game can run without persistent storage. */ }
+  return null;
+}
+
+function ghostKey() {
+  return `${recordKey()}:ghost`;
+}
+
+function readGhost() {
+  const key = ghostKey();
+  if (sessionGhosts.has(key)) return sessionGhosts.get(key);
+  let saved = null;
+  try {
+    const candidate = JSON.parse(localStorage.getItem(key));
+    if (candidate && Number.isSafeInteger(candidate.time) && candidate.time > 0 &&
+        Array.isArray(candidate.frames) && candidate.frames.length >= 2 && candidate.frames.length <= ghostSampleLimit &&
+        candidate.frames.every((frame, index, frames) => Array.isArray(frame) && frame.length === 5 &&
+          frame.every(Number.isFinite) && frame[0] >= 0 && frame[3] > 0 && frame[4] > 0 &&
+          (index === 0 ? frame[0] === 0 : frame[0] > frames[index - 1][0]))) saved = candidate;
+  } catch { /* A saved time can exist without a ghost recording. */ }
+  sessionGhosts.set(key, saved);
+  return saved;
+}
+
+function captureGhost(now, final = false) {
+  if (attemptStarted === null || !recording) return;
+  const elapsed = Math.max(0, Math.round(now - attemptStarted));
+  const previous = recording.at(-1);
+  if (previous && !final && elapsed - previous[0] < ghostSampleInterval) return;
+  const { x, y, w, h } = state.player;
+  const frame = [elapsed, x, y, w, h].map(Math.round);
+  if (previous?.[0] === elapsed) recording[recording.length - 1] = frame;
+  else if (recording.length < ghostSampleLimit) recording.push(frame);
+  else recording = null;
+}
+
+function beginAttempt() {
+  if (!state.finished && attemptStarted === null) {
+    attemptStarted = performance.now();
+    captureGhost(attemptStarted);
+  }
+}
+
+function elapsedTime(now) {
+  return attemptStarted === null ? 0 : Math.max(0, Math.floor((now - attemptStarted) / 10));
+}
+
+function updateRunClock(now) {
+  const value = formatTime(elapsedTime(now));
+  if (runClock.textContent !== value) runClock.textContent = value;
+}
+
+function showBest() {
+  bestClock.textContent = bestTime === null ? '—' : formatTime(bestTime);
+}
+
+function recordFinish(now) {
+  const time = Math.max(1, elapsedTime(now));
+  const previous = bestTime;
+  const improved = previous === null || time < previous;
+  if (improved) {
+    bestTime = time;
+    sessionRecords.set(recordKey(), time);
+    try { localStorage.setItem(recordKey(), String(time)); } catch { /* Retain the record for this session. */ }
+  }
+  captureGhost(now, true);
+  const previousGhost = readGhost();
+  if (recording?.length >= 2 && (!previousGhost || time < previousGhost.time)) {
+    const ghost = { time, frames: recording };
+    sessionGhosts.set(ghostKey(), ghost);
+    try { localStorage.setItem(ghostKey(), JSON.stringify(ghost)); } catch { /* Keep a session copy. */ }
+  }
+  raceButton.hidden = !readGhost();
+  raceResult.hidden = !raceGhost;
+  if (raceGhost) {
+    const difference = time - raceGhost.time;
+    raceResult.textContent = difference === 0 ? 'You tied the ghost!' :
+      difference < 0 ? `You beat the ghost by ${formatTime(-difference)}!` : `The ghost finished ${formatTime(difference)} ahead.`;
+  }
+  runClock.textContent = formatTime(time);
+  showBest();
+  element('#finish-time').textContent = `Time ${formatTime(time)} · Best ${formatTime(bestTime)}`;
+  recordMessage.hidden = !improved;
+  recordMessage.textContent = previous === null ? 'First record!' : 'You broke your record!';
+}
+
+function setTheme(value) {
+  theme.value = Object.hasOwn(palettes, value) ? value : 'neon';
+  palette = palettes[theme.value];
+  document.documentElement.dataset.theme = theme.value;
+}
+
+try { setTheme(localStorage.getItem('sizable-theme')); } catch { setTheme('neon'); }
+theme.addEventListener('change', () => {
+  setTheme(theme.value);
+  try { localStorage.setItem('sizable-theme', theme.value); } catch { /* Storage can be disabled. */ }
+});
+
+function report(message) {
+  status.textContent = message;
+  messageUntil = performance.now() + 2400;
+}
+
+function setPicker(open) {
+  levelList.hidden = !open;
+  level.setAttribute('aria-expanded', String(open));
+  keys.clear();
+  pointers.clear();
+  resizeHolds.clear();
+  jump = false;
+  if (open) levelList.children[state.index].focus({ preventScroll: true });
+  else if (document.activeElement === level || levelList.contains(document.activeElement)) document.activeElement.blur();
+}
+
+function updateLevelLabel() {
+  level.textContent = `Level ${state.index + 1} · ${state.room.name}`;
+  for (const [index, button] of [...levelList.children].entries()) {
+    button.setAttribute('aria-current', String(index === state.index));
+  }
+}
+
+function load(index, ghost = null) {
+  state = start(index);
+  selectLevelMusic(index);
+  attemptStarted = null;
+  recording = [];
+  raceGhost = ghost;
+  ghostCursor = 0;
+  ghostTarget.hidden = !ghost;
+  if (ghost) element('#ghost-time').textContent = formatTime(ghost.time);
+  bestTime = readBest();
+  showBest();
+  updateRunClock(performance.now());
+  setPicker(false);
+  updateLevelLabel();
+  complete.hidden = true;
+  celebration = null;
+  choices.hidden = true;
+  preview = '';
+  jump = false;
+  keys.clear();
+  pointers.clear();
+  report('');
+}
+
+function syncChoices() {
+  const wasHidden = choices.hidden;
+  choices.hidden = !state.choices;
+  if (!state.choices) return;
+  resizeHolds.clear();
+  for (const button of choices.querySelectorAll('[data-choice]')) {
+    const destination = button.dataset.choice;
+    const target = state.choices[destination];
+    const { player, room } = state;
+    const endpoint = destination === 'top' ? room.special.y - cell : room.button.y - cell;
+    button.disabled = !target;
+    button.style.left = `${(player.x + player.w) / roomWidth * 100}%`;
+    button.style.top = `${(target ? target.y + target.h / 2 : endpoint) / roomHeight * 100}%`;
+  }
+  if (wasHidden) {
+    const first = choices.querySelector('button:not(:disabled)');
+    if (first) {
+      setPreview(first.dataset.choice);
+      first.focus({ preventScroll: true });
+    }
+  }
+}
+
+function setPreview(destination) {
+  if (!state.choices?.[destination]) return;
+  preview = destination;
+  for (const button of choices.querySelectorAll('[data-choice]')) button.dataset.preview = String(button.dataset.choice === destination);
+}
+
+function selectDestination(which) {
+  if (!choose(state, which)) return;
+  preview = '';
+  syncChoices();
+  report('');
+  heightPlus.focus();
+}
+
+function changeSize(axis, amount) {
+  if (state.choices) {
+    if (axis === 'height') selectDestination(amount > 0 ? 'top' : 'below');
+    return;
+  }
+  beginAttempt();
+  const wasOpen = state.opened;
+  const message = resize(state, axis, amount);
+  if (!wasOpen && state.opened) playCue('switch');
+  report(!wasOpen && state.opened ? 'Gate opened.' : message);
+  syncChoices();
+}
+
+function beginResize(id, axis, amount) {
+  if (state.finished || !levelList.hidden || resizeHolds.has(id)) return;
+  if (state.choices) {
+    if (axis === 'height') resizeHolds.set(id, { axis, amount, next: Infinity, repeated: false });
+    return;
+  }
+  beginAttempt();
+  resizeHolds.set(id, { axis, amount, next: performance.now() + resizeHoldDelay, repeated: false });
+}
+
+function endResize(id, allowTap = false) {
+  const hold = resizeHolds.get(id);
+  resizeHolds.delete(id);
+  if (allowTap && hold && !hold.repeated) changeSize(hold.axis, hold.amount);
+}
+
+function repeatResize(now) {
+  for (const hold of resizeHolds.values()) {
+    if (now < hold.next) continue;
+    hold.repeated = true;
+    hold.next = now + resizeRepeatInterval;
+    changeSize(hold.axis, hold.amount);
+  }
+}
+
+load(0);
+level.addEventListener('click', () => setPicker(levelList.hidden));
+element('.level-picker').addEventListener('focusout', event => {
+  if (!levelList.hidden && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setPicker(false);
+});
+document.addEventListener('pointerdown', event => {
+  if (!levelList.hidden && !event.target.closest('.level-picker')) setPicker(false);
+});
+element('#restart').addEventListener('click', () => load(state.index, raceGhost));
+element('#retry').addEventListener('click', () => load(state.index));
+raceButton.addEventListener('click', () => {
+  const ghost = readGhost();
+  if (ghost) load(state.index, ghost);
+});
+element('#next').addEventListener('click', () => load((state.index + 1) % rooms.length));
+element('#jump').addEventListener('pointerdown', event => { event.preventDefault(); beginAttempt(); jump = true; });
+element('#jump').addEventListener('click', event => { if (event.detail === 0) { beginAttempt(); jump = true; } });
+element('#reset-size').addEventListener('click', () => { beginAttempt(); report(resetSize(state)); syncChoices(); });
+
+for (const button of document.querySelectorAll('[data-resize]')) {
+  const [axis, amount] = button.dataset.resize.split(',');
+  button.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    beginResize(`pointer:${event.pointerId}`, axis, Number(amount));
+  });
+  button.addEventListener('pointerup', event => endResize(`pointer:${event.pointerId}`, true));
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    button.addEventListener(type, event => endResize(`pointer:${event.pointerId}`));
+  }
+  button.addEventListener('click', event => {
+    if (event.detail === 0) changeSize(axis, Number(amount));
+  });
+}
+for (const button of document.querySelectorAll('[data-choice]')) {
+  const name = button.dataset.choice;
+  button.addEventListener('click', () => selectDestination(name));
+  button.addEventListener('focus', () => setPreview(name));
+  button.addEventListener('pointerenter', () => setPreview(name));
+}
+for (const button of document.querySelectorAll('[data-hold]')) {
+  button.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    beginAttempt();
+    pointers.set(event.pointerId, button.dataset.hold);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    button.addEventListener(type, event => pointers.delete(event.pointerId));
+  }
+}
+
+window.addEventListener('keydown', event => {
+  if (!levelList.hidden) {
+    const { code } = event;
+    if (['ArrowUp', 'ArrowDown', 'Escape'].includes(code)) {
+      event.preventDefault();
+      if (code === 'Escape') setPicker(false);
+      else {
+        const items = [...levelList.children];
+        const selection = items.indexOf(document.activeElement);
+        const target = selection + (code === 'ArrowUp' ? -1 : 1);
+        items[(target + items.length) % items.length].focus();
+      }
+    }
+    return;
+  }
+  if (event.target instanceof HTMLSelectElement || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (state.finished) return;
+  const { code } = event;
+  if (state.choices) {
+    if (['ArrowUp', 'ArrowDown'].includes(code)) event.preventDefault();
+    if (code === 'ArrowUp') selectDestination('top');
+    if (code === 'ArrowDown') selectDestination('below');
+    return;
+  }
+  if (code === 'Space' && event.target instanceof HTMLButtonElement) event.target.blur();
+  if (sizeKeys[code] || ['Space', 'KeyA', 'KeyD'].includes(code)) event.preventDefault();
+  if (['Space', 'KeyA', 'KeyD', 'KeyR'].includes(code) && !event.repeat) beginAttempt();
+  keys.add(code);
+  if (event.repeat) return;
+  if (code === 'Space') jump = true;
+  if (sizeKeys[code]) beginResize(code, ...sizeKeys[code]);
+  if (code === 'KeyR') { report(resetSize(state)); syncChoices(); }
+});
+window.addEventListener('keyup', event => {
+  keys.delete(event.code);
+  endResize(event.code, true);
+});
+window.addEventListener('blur', () => { keys.clear(); pointers.clear(); resizeHolds.clear(); jump = false; });
+
+function drawBox({ x, y, w, h }, color, edge = color, glow = 0) {
+  ctx.save();
+  ctx.shadowColor = color;
+  ctx.shadowBlur = glow;
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = edge;
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  ctx.restore();
+}
+
+function drawCellSeams(block, opacity) {
+  ctx.save();
+  ctx.globalAlpha *= opacity;
+  ctx.fillStyle = palette.shade;
+  for (let x = block.x + cell; x < block.x + block.w; x += cell) {
+    ctx.fillRect(x, block.y, 1, block.h);
+  }
+  for (let y = block.y + cell; y < block.y + block.h; y += cell) {
+    ctx.fillRect(block.x, y, block.w, 1);
+  }
+  ctx.restore();
+}
+
+function drawStone(block) {
+  drawBox(block, palette.tile, palette.shade);
+  drawCellSeams(block, 0.35);
+}
+
+function drawSpecial(block) {
+  drawBox(block, palette.specialShade, palette.special);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(block.x + 1, block.y + 1, block.w - 2, block.h - 2);
+  ctx.clip();
+  ctx.strokeStyle = palette.special;
+  ctx.lineWidth = 6;
+  for (let x = -block.h; x < block.w; x += 16) {
+    ctx.beginPath();
+    ctx.moveTo(block.x + x, block.y + block.h);
+    ctx.lineTo(block.x + x + block.h, block.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawGhost({ x, y, w, h }) {
+  ctx.save();
+  ctx.fillStyle = palette.player;
+  ctx.globalAlpha = 0.20;
+  ctx.fillRect(x, y, w, h);
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = palette.player;
+  ctx.setLineDash([6, 5]);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x, y, w, h);
+  ctx.restore();
+}
+
+function drawRaceGhost(now) {
+  if (!raceGhost || state.finished) return;
+  const elapsed = attemptStarted === null ? 0 : now - attemptStarted;
+  const { frames } = raceGhost;
+  if (elapsed > frames[frames.length - 1][0] + 300) return;
+  while (ghostCursor + 1 < frames.length && frames[ghostCursor + 1][0] <= elapsed) ghostCursor++;
+  const [time, x, y, w, h] = frames[ghostCursor];
+  const next = frames[ghostCursor + 1];
+  const mix = next && Math.hypot(next[1] - x, next[2] - y) < 72 ? Math.max(0, (elapsed - time) / (next[0] - time)) : 0;
+  const [left, top, width, height] = [x, y, w, h].map((value, index) => next ? value + (next[index + 1] - value) * mix : value);
+  ctx.save();
+  ctx.globalAlpha = 0.65;
+  ctx.strokeStyle = palette.flag;
+  ctx.setLineDash([4, 4]);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(left, top, width, height);
+  ctx.restore();
+}
+
+function drawSpikes({ x, y, w, h }) {
+  const teeth = Math.ceil(w / cell);
+  ctx.fillStyle = palette.red;
+  ctx.beginPath();
+  for (let index = 0; index < teeth; index++) {
+    const left = x + index * w / teeth;
+    const right = x + (index + 1) * w / teeth;
+    ctx.moveTo(left, y + h);
+    ctx.lineTo((left + right) / 2, y);
+    ctx.lineTo(right, y + h);
+  }
+  ctx.fill();
+}
+
+function drawGate(gate, solid, color, blinking = false) {
+  ctx.save();
+  if (blinking) ctx.globalAlpha = 0.2 + 0.8 * Math.abs(Math.sin(state.elapsed * 19));
+  if (solid) {
+    drawBox(gate, color, palette.shade);
+    drawCellSeams(gate, 0.22);
+  }
+  else {
+    ctx.strokeStyle = color;
+    ctx.setLineDash([6, 5]);
+    ctx.strokeRect(gate.x + 1, gate.y + 1, gate.w - 2, gate.h - 2);
+  }
+  ctx.restore();
+}
+
+function drawFloorSwitch(plate, color, pressed) {
+  drawBox({ ...plate, y: plate.y + plate.h / 2, h: plate.h / 2 }, palette.shade, color);
+  drawBox({ x: plate.x + 5, y: plate.y + Number(pressed) * 4, w: plate.w - 10, h: 7 }, color, color, palette.glow);
+}
+
+function drawRoomObjects(room) {
+  if (room.lowGravity) {
+    ctx.save();
+    ctx.globalAlpha = 0.18;
+    drawBox(room.lowGravity, '#8168f1', '#ad9eff');
+    ctx.restore();
+  }
+  room.stone.forEach(drawStone);
+  for (const spike of room.spikes || []) drawSpikes(spike);
+  for (const platform of state.platforms) {
+    if (platform.absent || platform.y >= roomHeight) continue;
+    ctx.save();
+    if (platform.contact) ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.cos(platform.contact * 25));
+    if (platform.kind === 'sand') {
+      drawBox(platform, '#9b672f', '#c29158');
+      for (let dot = 0; dot < 3; dot++) {
+        drawBox({ x: platform.x + 3 + dot * 5, y: platform.y + 4 + (dot * 7) % 10, w: 2, h: 2 }, palette.special);
+      }
+    } else {
+      drawBox(platform, '#804334', '#ca8657');
+      for (let x = platform.x + 8; x < platform.x + platform.w - 12; x += 24) {
+        drawBox({ x, y: platform.y + 7 + x % 5, w: 17, h: 2 }, '#d18e5f');
+        drawBox({ x: x + 3, y: platform.y + 16, w: 9, h: 2 }, '#562b29');
+      }
+    }
+    ctx.restore();
+  }
+  if (room.plate) drawFloorSwitch(room.plate, palette.special, state.platePressed);
+  if (room.timed) {
+    drawFloorSwitch(room.timed, palette.red, state.pressing);
+    if (state.gateTime > 0) drawBox({ x: room.timed.x, y: room.timed.y - 18, w: room.timed.w * state.gateTime / room.timed.duration, h: 3 }, palette.red);
+  }
+  if (room.toggle) drawBox(room.toggle, state.opened ? '#5895ff' : palette.red, palette.playerEdge, palette.glow);
+  if (state.movable) {
+    const block = state.movable;
+    drawBox(block, palette.edge, palette.playerEdge);
+    drawBox({ x: block.x + 6, y: block.y + 6, w: block.w - 12, h: block.h - 12 }, palette.shade, palette.tile);
+    ctx.fillStyle = palette.playerEdge;
+    ctx.font = 'bold 21px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('↔', block.x + block.w / 2, block.y + block.h / 2 + 7);
+  }
+  if (room.burner) {
+    const { x, y, w, h } = room.burner;
+    drawBox({ x, y: y + h - 5, w, h: 5 }, palette.specialShade, palette.special);
+    if (burnerActive(state)) {
+      ctx.fillStyle = palette.red;
+      ctx.beginPath();
+      ctx.moveTo(x, y + h - 5);
+      ctx.lineTo(x + w * 0.40, y + h * 0.24);
+      ctx.lineTo(x + w * 0.51, y + h * 0.47);
+      ctx.lineTo(x + w * 0.72, y);
+      ctx.lineTo(x + w, y + h - 5);
+      ctx.fill();
+    }
+  }
+}
+
+function startCelebration(now) {
+  resizeHolds.clear();
+  recordFinish(now);
+  const { flag, name } = state.room;
+  const finalRoom = state.index === rooms.length - 1;
+  celebration = {
+    start: now,
+    x: flag.x + 13,
+    y: flag.y + 9,
+    particles: Array.from({ length: 30 }, (_, index) => {
+      const angle = Math.PI * 2 * index / 30;
+      const speed = 52 + (index * 59 % 130);
+      return { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 35, size: 3 + index % 4, color: index % 3 };
+    }),
+  };
+  element('#finish-level').textContent = `Level ${state.index + 1} · ${name}`;
+  element('#result').textContent = finalRoom ? 'All rooms cleared' : 'Level cleared!';
+  element('#next').textContent = finalRoom ? 'Play again' : 'Next level →';
+  complete.hidden = false;
+  element('#next').focus({ preventScroll: true });
+}
+
+function drawCelebration(now) {
+  if (!celebration || reducedMotion.matches) return;
+  const { start, x, y, particles } = celebration;
+  const time = (now - start) / 1000;
+  if (time > 1) return;
+  const colors = [palette.flag, palette.player, palette.special];
+  ctx.save();
+  ctx.globalAlpha = 1 - time;
+  ctx.strokeStyle = palette.flag;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(x, y, 9 + time * 100, 0, Math.PI * 2);
+  ctx.stroke();
+  for (const particle of particles) {
+    ctx.fillStyle = colors[particle.color];
+    const dx = particle.vx * time;
+    const dy = particle.vy * time + 113 * time ** 2;
+    ctx.fillRect(x + dx, y + dy, particle.size, particle.size);
+  }
+  ctx.restore();
+}
+
+function draw(now) {
+  const { room, player } = state;
+  ctx.fillStyle = palette.background;
+  ctx.fillRect(0, 0, roomWidth, roomHeight);
+  ctx.fillStyle = palette.grid;
+  ctx.globalAlpha = 0.36;
+  for (let x = 0; x < roomWidth; x += cell) ctx.fillRect(x, 0, 1, roomHeight);
+  for (let y = 0; y < roomHeight; y += cell) ctx.fillRect(0, y, roomWidth, 1);
+  ctx.globalAlpha = 1;
+  drawRoomObjects(room);
+  if (room.special) drawSpecial(room.special);
+  if (room.special && room.gate) {
+    ctx.strokeStyle = palette.red;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(room.button.x + room.button.w, room.button.y + 13);
+    ctx.lineTo(room.gate.x + room.gate.w / 2, room.button.y + 13);
+    ctx.lineTo(room.gate.x + room.gate.w / 2, room.gate.y + room.gate.h);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  if (room.button) {
+    const { x, y, w, h } = room.button;
+    const cap = state.opened ? 5 : 10;
+    drawBox({ x, y: room.special ? y + h - 5 : y, w, h: 5 }, palette.shade, palette.red);
+    drawBox({ x: x + 5, y: room.special ? y + h - 5 - cap : y + 5, w: w - 10, h: cap }, palette.red, palette.red, palette.glow);
+  }
+  if (room.gate) drawGate(room.gate, !state.opened, palette.red, state.gatePending || state.gateTime > 0 && state.gateTime < 0.45);
+  if (room.blue) drawGate(room.blue, state.opened, '#5895ff');
+  const { x, y, h } = room.flag;
+  drawBox({ x, y, w: 4, h }, palette.edge);
+  ctx.fillStyle = palette.flag;
+  ctx.beginPath();
+  ctx.moveTo(x + 4, y);
+  ctx.lineTo(x + 31, y + 9);
+  ctx.lineTo(x + 4, y + 18);
+  ctx.fill();
+  const teaching = onSpecial(state) && !state.opened && !state.through;
+  if (teaching) drawGhost({ x: room.special.x + (room.special.w - player.w) / 2, y: room.special.y, w: player.w, h: room.button.y - room.special.y });
+  if (state.choices?.[preview]) drawGhost(state.choices[preview]);
+  drawRaceGhost(now);
+  drawBox(player, palette.player, palette.playerEdge, palette.glow);
+  const below = room.special && player.y >= room.special.y + room.special.h && !state.through;
+  let message = !state.finished && state.elapsed < 7 ? room.instruction || '' : '';
+  if (teaching) message = 'Press Height + to grow through';
+  if (below) message = 'Press Height + to grow back through';
+  if (state.through && state.opened && !state.choices) message = 'Press Height − to choose where to shrink';
+  if (state.choices) message = '';
+  hint.hidden = !message;
+  if (hint.textContent !== message) hint.textContent = message;
+  heightPlus.classList.toggle('highlight', teaching);
+  if (state.flash || hazardFlash) {
+    const hazard = hazardFlash > 0;
+    ctx.save();
+    ctx.globalAlpha = hazard ? hazardFlash * 0.9 : state.flash * 0.55;
+    ctx.fillStyle = hazard ? palette.red : palette.player;
+    ctx.fillRect(0, 0, roomWidth, roomHeight);
+    ctx.restore();
+  }
+  drawCelebration(now);
+}
+
+let last = performance.now();
+let accumulator = 0;
+function frame(now) {
+  const delta = Math.min(0.05, (now - last) / 1000);
+  accumulator += delta;
+  hazardFlash = Math.max(0, hazardFlash - delta);
+  last = now;
+  repeatResize(now);
+  while (accumulator >= 1 / 120) {
+    accumulator -= 1 / 120;
+    if (attemptStarted === null || state.finished) continue;
+    const held = [...pointers.values()];
+    const left = keys.has('KeyA') || held.includes('left');
+    const right = keys.has('KeyD') || held.includes('right');
+    const gateWasOpen = state.opened;
+    const gateTime = state.gateTime;
+    const outcome = tick(state, Number(right) - Number(left), jump, 1 / 120);
+    if (gateWasOpen !== state.opened) playCue(!state.opened && (state.room.timed || state.room.plate) ? 'close' : 'switch');
+    if (gateTime > 0.45 && state.gateTime <= 0.45 && state.gateTime > 0) playCue('warning');
+    jump = false;
+    if (outcome === 'fall' || outcome === 'hazard') {
+      playCue('death');
+      load(state.index, raceGhost);
+      if (outcome === 'hazard') hazardFlash = 0.28;
+      report('Try again.');
+    }
+    if (outcome === 'finish') startCelebration(now);
+  }
+  if (!state.finished) {
+    updateRunClock(now);
+    captureGhost(now);
+  }
+  if (status.textContent && now > messageUntil) status.textContent = '';
+  element('[data-hold="left"]').classList.toggle('pressed', keys.has('KeyA') || [...pointers.values()].includes('left'));
+  element('[data-hold="right"]').classList.toggle('pressed', keys.has('KeyD') || [...pointers.values()].includes('right'));
+  element('#jump').classList.toggle('pressed', keys.has('Space'));
+  draw(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

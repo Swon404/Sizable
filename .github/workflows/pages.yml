@@ -1,0 +1,38 @@
+name: Deploy Sizable to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/configure-pages@v5
+      - name: Prepare the playable site
+        run: |
+          mkdir -p _site/audio
+          for file in game.mjs physics.mjs rooms.mjs sound.mjs; do
+            node --check "$file"
+          done
+          cp index.html style.css game.mjs physics.mjs rooms.mjs sound.mjs _site/
+          cp audio/cues.wav audio/music.wav audio/music-{2,3,4,5}.wav _site/audio/
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

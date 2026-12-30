@@ -1,0 +1,105 @@
+const sprite = {
+  death: [0, 0.85],
+  switch: [1.65, 0.70],
+  warning: [3.05, 0.60],
+  close: [4.45, 0.75],
+};
+
+const music = document.querySelector('#background-music');
+const musicControl = document.querySelector('#music-toggle');
+const effectsControl = document.querySelector('#effects-toggle');
+const tracks = ['music.wav', 'music-2.wav', 'music-3.wav', 'music-4.wav', 'music-5.wav'];
+const trackVolumes = [0.23, 0.10, 0.075, 0.12, 0.11];
+const availableTracks = new Set();
+let levelIndex = 0;
+let activeTrack = null;
+let context;
+let cues;
+let started = false;
+const available = { music: false, effects: false };
+
+function preference(control, key) {
+  try { control.checked = localStorage.getItem(key) !== 'off'; } catch { /* Use the default. */ }
+  control.addEventListener('change', () => {
+    try { localStorage.setItem(key, control.checked ? 'on' : 'off'); } catch { /* Storage may be unavailable. */ }
+  });
+}
+
+preference(musicControl, 'sizable-music');
+preference(effectsControl, 'sizable-effects');
+music.volume = 0.23;
+
+function syncMusic() {
+  if (activeTrack && musicControl.checked) music.play().catch(() => {});
+  else music.pause();
+}
+
+export function selectLevelMusic(index) {
+  levelIndex = index;
+  const chosen = tracks[index % tracks.length];
+  const fallback = tracks.find(track => availableTracks.has(track));
+  const next = availableTracks.has(chosen) ? chosen : fallback;
+  if (!next || next === activeTrack) return;
+  activeTrack = next;
+  music.volume = trackVolumes[tracks.indexOf(next)];
+  music.src = `./audio/${next}`;
+  if (started) syncMusic();
+}
+
+Promise.all(tracks.map(async file => {
+  try {
+    if ((await fetch(`./audio/${file}`, { method: 'HEAD' })).ok) availableTracks.add(file);
+  } catch { /* A missing track falls back to an available loop. */ }
+})).then(() => {
+  available.music = availableTracks.size > 0;
+  musicControl.parentElement.hidden = !available.music;
+  selectLevelMusic(levelIndex);
+});
+
+fetch('./audio/cues.wav', { method: 'HEAD' })
+  .then(response => {
+    available.effects = response.ok;
+    effectsControl.parentElement.hidden = !response.ok;
+  })
+  .catch(() => {});
+
+function unlock() {
+  if (!started && (available.music || available.effects)) {
+    started = true;
+    syncMusic();
+    const AudioEngine = window.AudioContext || window.webkitAudioContext;
+    if (!AudioEngine || !available.effects) return;
+    context = new AudioEngine();
+    fetch('./audio/cues.wav')
+      .then(response => {
+        if (!response.ok) throw Error('Sound effects are unavailable');
+        return response.arrayBuffer();
+      })
+      .then(bytes => context.decodeAudioData(bytes))
+      .then(decoded => { cues = decoded; })
+      .catch(() => {});
+  }
+  if (context?.state === 'suspended') context.resume().catch(() => {});
+}
+
+musicControl.addEventListener('change', syncMusic);
+window.addEventListener('pointerdown', unlock);
+window.addEventListener('keydown', unlock);
+
+export function playCue(name) {
+  if (!effectsControl.checked || !cues || context.state !== 'running') return;
+  const [start, duration] = sprite[name];
+  if (start >= cues.duration) return;
+  const source = context.createBufferSource();
+  const gain = context.createGain();
+  const now = context.currentTime;
+  const length = Math.min(duration, cues.duration - start);
+  source.buffer = cues;
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.58, now + 0.008);
+  gain.gain.setValueAtTime(0.58, now + Math.max(0.008, length - 0.025));
+  gain.gain.linearRampToValueAtTime(0, now + length);
+  source.connect(gain).connect(context.destination);
+  source.onended = () => { source.disconnect(); gain.disconnect(); };
+  source.start(now, start, length);
+}
