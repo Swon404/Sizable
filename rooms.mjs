@@ -156,16 +156,34 @@ export const rooms = [
   {
     name: 'Cargo squeeze',
     bonus: true,
-    recordVersion: 2,
-    instruction: 'Leave the cargo on its plate, squeeze through, then jump when the burner goes dark.',
-    spawn: { x: 108, y: 396 },
-    stone: [ceiling, floor, box(468, 18, 72, 360), box(828, 360, 144, 36)],
-    movable: box(252, 360, 36, 36),
-    plate: box(378, 378, 36, 18),
-    gate: box(738, 18, 36, 378),
-    spikes: [box(612, 378, 54, 18)],
-    burner: box(774, 342, 54, 54),
-    flag: flag(900, 360),
+    recordVersion: 3,
+    sections: [
+      {
+        name: 'Cargo squeeze',
+        instruction: 'Leave the cargo on its plate, squeeze through, then jump when the burner goes dark.',
+        spawn: { x: 108, y: 396 },
+        stone: [ceiling, floor, box(468, 18, 72, 360), box(828, 360, 144, 36)],
+        movable: box(252, 360, 36, 36),
+        plate: box(378, 378, 36, 18),
+        gate: box(738, 18, 36, 378),
+        spikes: [box(612, 378, 54, 18)],
+        burner: box(774, 342, 54, 54),
+        flag: flag(900, 360),
+      },
+      {
+        name: 'The freight shaft',
+        instruction: 'Grow through the striped block. Drop into the shaft, then climb the log and sand to the exit.',
+        spawn: { x: 108, y: 234 },
+        stone: [ceiling, box(0, 234, 288, 36), box(324, 234, 486, 36), box(810, 216, 162, 36), box(378, 18, 36, 216),
+          box(0, 396, 576, 54), box(414, 270, 72, 108), box(576, 432, 270, 18), box(846, 288, 126, 162)],
+        special: box(288, 234, 36, 36),
+        button: box(288, 378, 36, 18),
+        gate: box(900, 252, 18, 36),
+        platforms: [{ ...box(630, 360, 72, 36), kind: 'log', delay: 0.65 }, ...quicksand(738, 324, 4)],
+        spikes: [box(576, 414, 270, 18)],
+        flag: flag(936, 288),
+      },
+    ],
   },
   {
     name: 'Vanishing platforms',
@@ -309,6 +327,7 @@ export const rooms = [
   {
     name: finalSprint.name,
     bonus: true,
+    sectionLabel: 'Lock',
     recordVersion: 4,
     sections: [
       {

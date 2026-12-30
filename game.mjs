@@ -255,8 +255,8 @@ function setPicker(open) {
 }
 
 function updateLevelLabel() {
-  const { bonus, sections } = rooms[state.index];
-  const chamber = sections ? ` / ${bonus ? 'Lock' : 'Room'} ${state.section + 1}/${sections.length}` : '';
+  const { sections, sectionLabel = 'Room' } = rooms[state.index];
+  const chamber = sections ? ` / ${sectionLabel} ${state.section + 1}/${sections.length}` : '';
   level.textContent = levelTitle(state.index) + chamber;
   for (const [index, button] of [...levelList.children].entries()) {
     button.setAttribute('aria-current', String(index === state.index));
@@ -880,14 +880,14 @@ function frame(now) {
       report('Try again.');
     }
     if (outcome === 'finish') {
-      const sections = rooms[state.index].sections;
+      const { sections, sectionLabel = 'Room' } = rooms[state.index];
       if (sections && state.section + 1 < sections.length) {
         state = start(state.index, state.section + 1);
         clearHeldControls();
         fitRoomView();
         updateLevelLabel();
         captureGhost(now, true);
-        report((rooms[state.index].bonus ? 'Lock' : 'Room') + ' cleared. ' + state.room.name + '.');
+        report(sectionLabel + ' cleared. ' + state.room.name + '.');
       } else {
         startCelebration(now);
       }
