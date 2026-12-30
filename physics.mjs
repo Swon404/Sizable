@@ -22,7 +22,7 @@ export function start(index, section = 0) {
     lockInput: [], lockFeedback: '',
     movable: room.movable ? { ...room.movable } : null,
     platforms: (room.platforms || []).map(platform => ({ ...platform, contact: 0, absent: 0 })),
-    elapsed: 0, gateTime: 0, gatePending: false, platePressed: false, flash: 0,
+    elapsed: 0, gateTime: 0, gatePending: false, cargoOpen: false, exitOpen: false, platePressed: false, pressing: false, flash: 0,
     player: { x: room.spawn.x - normal / 2, y: room.spawn.y - normal, w: normal, h: normal, vy: 0, grounded: true },
   };
 }
@@ -31,6 +31,8 @@ function solids(state, through = state.through, includeMovable = true) {
   const { room } = state;
   const blocks = [...room.stone];
   if (room.gate && !state.opened) blocks.push(room.gate);
+  if (room.cargoGate && !state.cargoOpen) blocks.push(room.cargoGate);
+  if (room.exitGate && !state.exitOpen) blocks.push(room.exitGate);
   if (!state.opened) blocks.push(...room.redPlatforms || []);
   if (room.special && !through) blocks.push(room.special);
   if (room.button && !room.special) blocks.push(room.button);
@@ -67,6 +69,11 @@ function setGate(state, opened) {
 function fits(candidate, blocks, width) {
   return candidate.x >= -epsilon && candidate.x + candidate.w <= width + epsilon &&
     candidate.y >= -epsilon && !blocks.some(block => overlaps(candidate, block));
+}
+
+export function gravityZones(room) {
+  if (!room.lowGravity) return [];
+  return Array.isArray(room.lowGravity) ? room.lowGravity : [room.lowGravity];
 }
 
 export function onSpecial(state) {
@@ -202,20 +209,29 @@ function stepTriggers(state, dt) {
     state.platePressed = Boolean(movable && restsOn(movable, room.plate));
     if (!state.platePressed) state.lockInput.length = 0;
     const unlocked = !room.circuit || state.lockInput.length === room.circuit.order.length;
-    state.gatePending = !setGate(state, state.platePressed && unlocked);
+    if (room.cargoGate) {
+      const occupied = overlaps(player, room.cargoGate) || movable && overlaps(movable, room.cargoGate);
+      state.cargoOpen = state.platePressed || state.cargoOpen && occupied;
+    } else {
+      state.gatePending = !setGate(state, state.platePressed && unlocked);
+    }
   }
   if (room.timed) {
     const pressing = restsOn(player, room.timed);
-    if (pressing && !state.pressing) {
-      setGate(state, true);
+    if (pressing && !state.pressing && (!room.exitGate || state.opened)) {
+      if (room.exitGate) state.exitOpen = true;
+      else setGate(state, true);
       state.gateTime = room.timed.duration;
       state.gatePending = false;
     }
     state.pressing = pressing;
   }
-  if (state.opened && (room.timed || room.gateDuration)) {
+  if (room.exitGate ? state.exitOpen : state.opened && (room.timed || room.gateDuration)) {
     state.gateTime = Math.max(0, state.gateTime - dt);
-    if (state.gateTime === 0) state.gatePending = !setGate(state, false);
+    if (state.gateTime === 0) {
+      if (room.exitGate) state.exitOpen = overlaps(player, room.exitGate);
+      else state.gatePending = !setGate(state, false);
+    }
   }
   for (const platform of state.platforms) {
     if (platform.falling) continue;
@@ -263,7 +279,7 @@ export function tick(state, movement, jump, dt) {
   blocks = solids(state);
   if (jump && player.grounded && !state.through) player.vy = -jumpSpeed;
   if (!state.through) {
-    const lowGravity = room.lowGravity && overlaps(player, room.lowGravity);
+    const lowGravity = gravityZones(room).some(zone => overlaps(player, zone));
     player.vy += (lowGravity ? gravity * 0.23 : gravity) * dt;
     let y = player.y + player.vy * dt;
     player.grounded = false;

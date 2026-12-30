@@ -1,4 +1,4 @@
-import { burnerActive, choose, onSpecial, resetSize, resize, start, tick } from './physics.mjs';
+import { burnerActive, choose, gravityZones, onSpecial, resetSize, resize, start, tick } from './physics.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
 
@@ -666,10 +666,10 @@ function drawFloorSwitch(plate, color, pressed) {
 }
 
 function drawRoomObjects(room) {
-  if (room.lowGravity) {
+  for (const zone of gravityZones(room)) {
     ctx.save();
     ctx.globalAlpha = 0.18;
-    drawBox(room.lowGravity, '#8168f1', '#ad9eff');
+    drawBox(zone, '#8168f1', '#ad9eff');
     ctx.restore();
   }
   room.stone.forEach(drawStone);
@@ -694,8 +694,9 @@ function drawRoomObjects(room) {
   }
   if (room.plate) drawFloorSwitch(room.plate, palette.special, state.platePressed);
   if (room.timed) {
-    drawFloorSwitch(room.timed, palette.red, state.pressing);
-    if (state.gateTime > 0) drawBox({ x: room.timed.x, y: room.timed.y - 18, w: room.timed.w * state.gateTime / room.timed.duration, h: 3 }, palette.red);
+    const color = room.exitGate ? (state.opened ? palette.special : palette.edge) : palette.red;
+    drawFloorSwitch(room.timed, color, state.pressing && (!room.exitGate || state.opened));
+    if (state.gateTime > 0) drawBox({ x: room.timed.x, y: room.timed.y - 18, w: room.timed.w * state.gateTime / room.timed.duration, h: 3 }, color);
   }
   if (room.toggle) drawBox(room.toggle, state.opened ? '#5895ff' : palette.red, palette.playerEdge, palette.glow);
   if (state.movable) {
@@ -811,6 +812,8 @@ function draw(now) {
   if (room.gate) drawGate(room.gate, !state.opened, palette.red, state.gatePending || state.gateTime > 0 && state.gateTime < 0.45);
   for (const platform of room.redPlatforms || []) drawGate(platform, !state.opened, palette.red, state.gatePending);
   if (room.blue) drawGate(room.blue, state.opened, '#5895ff');
+  if (room.cargoGate) drawGate(room.cargoGate, !state.cargoOpen, palette.special);
+  if (room.exitGate) drawGate(room.exitGate, !state.exitOpen, palette.special, state.exitOpen && state.gateTime < 0.45);
   const { x, y, h } = room.flag;
   drawBox({ x, y, w: 4, h }, palette.edge);
   ctx.fillStyle = palette.flag;
@@ -864,8 +867,12 @@ function frame(now) {
     const right = keys.has('KeyD') || held.includes('right');
     const gateWasOpen = state.opened;
     const gateTime = state.gateTime;
+    const exitWasOpen = state.exitOpen;
+    const wasPressing = state.pressing;
     const outcome = tick(state, Number(right) - Number(left), jump, 1 / 120);
     if (gateWasOpen !== state.opened) playCue(!state.opened && (state.room.timed || state.room.gateDuration || state.room.plate) ? 'close' : 'switch');
+    if (state.room.exitGate && !state.opened && state.pressing && !wasPressing) report('Flip the route switch to power this switch.');
+    if (exitWasOpen !== state.exitOpen) playCue(state.exitOpen ? 'switch' : 'close');
     if (gateTime > 0.45 && state.gateTime <= 0.45 && state.gateTime > 0) playCue('warning');
     jump = false;
     if (state.lockFeedback) {
@@ -898,7 +905,7 @@ function frame(now) {
     if (!settings.open) captureGhost(now);
   }
   if (status.textContent && now > messageUntil) status.textContent = '';
-  gateCountdown.hidden = !state.opened || !(state.room.timed || state.room.gateDuration);
+  gateCountdown.hidden = state.room.exitGate ? !state.exitOpen : !state.opened || !(state.room.timed || state.room.gateDuration);
   if (!gateCountdown.hidden) {
     const remaining = (Math.ceil(state.gateTime * 10) / 10).toFixed(1) + 's';
     if (gateClock.textContent !== remaining) gateClock.textContent = remaining;
