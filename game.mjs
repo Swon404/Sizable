@@ -622,6 +622,29 @@ function drawSpikes({ x, y, w, h }) {
   ctx.fill();
 }
 
+function drawCircuit({ switches, clues }) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  const ink = palette === palettes.light ? palette.background : palette.playerEdge;
+  for (const { x, y, w, h, symbol } of switches) {
+    const recorded = state.lockInput.includes(symbol);
+    const color = state.opened ? palette.flag : recorded ? palette.player : state.platePressed ? palette.red : palette.edge;
+    drawBox({ x, y, w, h: 5 }, palette.shade, color);
+    drawBox({ x: x + 5, y: y + 5, w: w - 10, h: recorded ? 5 : h - 5 }, color, color, state.platePressed ? palette.glow : 0);
+    drawBox({ x, y: y - 37, w, h: 34 }, palette.shade);
+    ctx.fillStyle = ink;
+    ctx.font = 'bold 30px system-ui';
+    ctx.fillText(symbol, x + w / 2, y - 10);
+  }
+  for (const { x } of clues) {
+    drawBox({ x: x - 29, y: 346, w: 58, h: 27 }, palette.shade, palette.special);
+    ctx.fillStyle = ink;
+    ctx.font = 'bold 16px system-ui';
+    ctx.fillText('CLUE', x, 365);
+  }
+  ctx.restore();
+}
+
 function drawGate(gate, solid, color, blinking = false) {
   ctx.save();
   if (blinking) ctx.globalAlpha = 0.2 + 0.8 * Math.abs(Math.sin(state.elapsed * 19));
@@ -784,13 +807,7 @@ function draw(now) {
     drawBox({ x, y: room.special ? y + h - 5 : y, w, h: 5 }, palette.shade, palette.red);
     drawBox({ x: x + 5, y: room.special ? y + h - 5 - cap : y + 5, w: w - 10, h: cap }, palette.red, palette.red, palette.glow);
   }
-  for (const [index, button] of (room.orderedSwitches || []).entries()) {
-    const { x, y, w, h } = button;
-    const lit = index < state.lockProgress;
-    const color = lit ? palette.flag : state.platePressed ? palette.red : palette.edge;
-    drawBox({ x, y, w, h: 5 }, palette.shade, color);
-    drawBox({ x: x + 5, y: y + 5, w: w - 10, h: lit ? 5 : h - 5 }, color, color, state.platePressed ? palette.glow : 0);
-  }
+  if (room.circuit) drawCircuit(room.circuit);
   if (room.gate) drawGate(room.gate, !state.opened, palette.red, state.gatePending || state.gateTime > 0 && state.gateTime < 0.45);
   for (const platform of room.redPlatforms || []) drawGate(platform, !state.opened, palette.red, state.gatePending);
   if (room.blue) drawGate(room.blue, state.opened, '#5895ff');
@@ -808,7 +825,8 @@ function draw(now) {
   drawRaceGhost(now);
   drawBox(player, palette.player, palette.playerEdge, palette.glow);
   const below = room.special && player.y >= room.special.y + room.special.h && !state.through;
-  let message = !state.finished && state.elapsed < 7 ? room.instruction || '' : '';
+  const clue = room.circuit?.clues.find(({ x }) => Math.abs(player.x + player.w / 2 - x) <= 42);
+  let message = clue?.text ?? (!state.finished && state.elapsed < 7 ? room.instruction || '' : '');
   if (!message && attemptStarted === null && playSurface.hasAttribute('data-landscape')) {
     message = iphonePreview.checked && !landscapeTouch.matches ? 'Click or tap the playfield to jump' : 'Tap the playfield to jump';
   }
@@ -851,7 +869,7 @@ function frame(now) {
     if (gateTime > 0.45 && state.gateTime <= 0.45 && state.gateTime > 0) playCue('warning');
     jump = false;
     if (state.lockFeedback) {
-      if (gateWasOpen === state.opened && state.lockProgress) playCue('switch');
+      if (gateWasOpen === state.opened) playCue(state.lockInput.length ? 'switch' : 'close');
       report(state.lockFeedback);
       state.lockFeedback = '';
     }

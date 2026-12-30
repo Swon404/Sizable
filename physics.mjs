@@ -19,7 +19,7 @@ export function start(index, section = 0) {
   const room = level.sections?.[section] ?? level;
   return {
     index, section, room, width: room.width ?? roomWidth, opened: false, finished: false, through: null, choices: null,
-    lockProgress: 0, lockFeedback: '',
+    lockInput: [], lockFeedback: '',
     movable: room.movable ? { ...room.movable } : null,
     platforms: (room.platforms || []).map(platform => ({ ...platform, contact: 0, absent: 0 })),
     elapsed: 0, gateTime: 0, gatePending: false, platePressed: false, flash: 0,
@@ -35,7 +35,7 @@ function solids(state, through = state.through, includeMovable = true) {
   if (room.special && !through) blocks.push(room.special);
   if (room.button && !room.special) blocks.push(room.button);
   if (room.toggle) blocks.push(room.toggle);
-  blocks.push(...room.orderedSwitches || []);
+  blocks.push(...room.circuit?.switches || []);
   if (room.blue && state.opened) blocks.push(room.blue);
   if (includeMovable && state.movable) blocks.push(state.movable);
   blocks.push(...state.platforms.filter(platform => !platform.absent && platform.y < roomHeight));
@@ -200,8 +200,8 @@ function stepTriggers(state, dt) {
     Math.abs(shape.y + shape.h - (block.y + block.h)) < 0.1;
   if (room.plate) {
     state.platePressed = Boolean(movable && restsOn(movable, room.plate));
-    if (!state.platePressed) state.lockProgress = 0;
-    const unlocked = !room.orderedSwitches || state.lockProgress === room.orderedSwitches.length;
+    if (!state.platePressed) state.lockInput.length = 0;
+    const unlocked = !room.circuit || state.lockInput.length === room.circuit.order.length;
     state.gatePending = !setGate(state, state.platePressed && unlocked);
   }
   if (room.timed) {
@@ -282,15 +282,20 @@ export function tick(state, movement, jump, dt) {
     player.y = y;
     if (hit === room.button && hit) setGate(state, true);
     if (hit === room.toggle && hit) setGate(state, !state.opened);
-    const switchIndex = room.orderedSwitches?.indexOf(hit) ?? -1;
-    if (switchIndex >= 0 && !state.opened) {
-      if (!state.platePressed) state.lockFeedback = 'Put the crate on the plate to power the switches.';
-      else if (switchIndex === state.lockProgress) {
-        state.lockProgress++;
-        state.lockFeedback = 'Switches lit: ' + state.lockProgress + ' / ' + room.orderedSwitches.length;
-      } else {
-        state.lockProgress = switchIndex === 0 ? 1 : 0;
-        state.lockFeedback = 'Order reset. Start with the lowest switch.';
+    if (room.circuit?.switches.includes(hit) && !state.opened) {
+      if (!state.platePressed) {
+        state.lockFeedback = 'Put the crate on the plate to power the switches.';
+      } else if (!state.lockInput.includes(hit.symbol)) {
+        const { order } = room.circuit;
+        state.lockInput.push(hit.symbol);
+        if (state.lockInput.length < order.length) {
+          state.lockFeedback = `Recorded ${state.lockInput.length} of ${order.length} switches.`;
+        } else if (order.every((symbol, index) => state.lockInput[index] === symbol)) {
+          state.lockFeedback = 'Sequence accepted. The gate is open.';
+        } else {
+          state.lockInput.length = 0;
+          state.lockFeedback = 'Sequence rejected. Check both clue plates and try again.';
+        }
       }
     }
   }

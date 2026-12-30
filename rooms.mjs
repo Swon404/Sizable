@@ -309,18 +309,30 @@ export const rooms = [
   {
     name: finalSprint.name,
     bonus: true,
-    recordVersion: 3,
+    recordVersion: 4,
     sections: [
       {
         name: 'The lock circuit',
         width: wideRoomWidth,
-        instruction: 'Power the circuit with the crate. The ceiling switches read from the floor up.',
+        instruction: 'Power the circuit with the crate. Walk up to both clue plates to work out the sequence.',
         spawn: { x: 108, y: 396 },
         stone: [wideCeiling, wideFloor, box(360, 18, 36, 270), box(540, 18, 36, 234),
-          box(702, 18, 36, 288), box(1044, 342, 144, 54)],
+          box(702, 18, 36, 288), box(792, 18, 36, 252), box(1044, 342, 144, 54)],
         movable: box(180, 360, 36, 36),
         plate: box(270, 378, 54, 18),
-        orderedSwitches: [box(702, 306, 36, 18), box(360, 288, 36, 18), box(540, 252, 36, 18)],
+        circuit: {
+          switches: [
+            { ...box(360, 288, 36, 18), symbol: '\u25c7' },
+            { ...box(540, 252, 36, 18), symbol: '\u25cb' },
+            { ...box(702, 306, 36, 18), symbol: '\u25b3' },
+            { ...box(792, 270, 36, 18), symbol: '\u25a1' },
+          ],
+          order: ['\u25b3', '\u25c7', '\u25a1', '\u25cb'],
+          clues: [
+            { x: 54, text: 'The diamond sits immediately between the triangle and the square.' },
+            { x: 630, text: 'The circle comes after the square. The square never goes first.' },
+          ],
+        },
         gate: box(864, 18, 36, 378),
         blue: box(954, 378, 90, 18),
         flag: flag(1116, 342),
