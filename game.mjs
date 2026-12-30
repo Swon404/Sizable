@@ -13,7 +13,7 @@ const levelList = element('#level-list');
 const theme = element('#theme');
 const settings = element('#settings');
 const settingsToggle = element('#settings-toggle');
-const landscapePreview = element('#landscape-preview');
+const iphonePreview = element('#iphone-preview');
 const landscapeTip = element('.landscape-tip');
 const header = element('header');
 const gameLayout = element('.game-layout');
@@ -59,6 +59,7 @@ const ghostSampleInterval = 50;
 const ghostSampleLimit = 12000;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const landscapeTouch = matchMedia('(orientation: landscape) and (pointer: coarse)');
+const iphoneScreen = { width: 852, height: 393 };
 const keys = new Set();
 const pointers = new Map();
 const resizeHolds = new Map();
@@ -187,9 +188,15 @@ function setTheme(value) {
 }
 
 function updateLandscape() {
-  playSurface.toggleAttribute('data-landscape', landscapeTouch.matches || landscapePreview.checked);
-  playSurface.toggleAttribute('data-preview', landscapePreview.checked && !landscapeTouch.matches);
-  landscapeTip.textContent = landscapePreview.checked && !landscapeTouch.matches
+  playSurface.toggleAttribute('data-landscape', landscapeTouch.matches || iphonePreview.checked);
+  playSurface.toggleAttribute('data-preview', iphonePreview.checked);
+  if (iphonePreview.checked) {
+    const scale = Math.min(1, innerWidth / iphoneScreen.width, innerHeight / iphoneScreen.height);
+    playSurface.style.setProperty('--iphone-width', `${iphoneScreen.width}px`);
+    playSurface.style.setProperty('--iphone-height', `${iphoneScreen.height}px`);
+    playSurface.style.setProperty('--iphone-scale', scale);
+  }
+  landscapeTip.textContent = iphonePreview.checked && !landscapeTouch.matches
     ? 'Click or tap the playfield to jump' : 'Tap the playfield to jump';
 }
 
@@ -198,12 +205,13 @@ theme.addEventListener('change', () => {
   setTheme(theme.value);
   try { localStorage.setItem('sizable-theme', theme.value); } catch { /* Storage can be disabled. */ }
 });
-try { landscapePreview.checked = localStorage.getItem('sizable-landscape-preview') === 'on'; } catch { /* Use the device layout. */ }
-landscapePreview.addEventListener('change', () => {
+try { iphonePreview.checked = localStorage.getItem('sizable-landscape-preview') === 'on'; } catch { /* Use the device layout. */ }
+iphonePreview.addEventListener('change', () => {
   updateLandscape();
-  try { localStorage.setItem('sizable-landscape-preview', landscapePreview.checked ? 'on' : 'off'); } catch { /* Storage may be unavailable. */ }
+  try { localStorage.setItem('sizable-landscape-preview', iphonePreview.checked ? 'on' : 'off'); } catch { /* Storage may be unavailable. */ }
 });
 landscapeTouch.addEventListener('change', updateLandscape);
+window.addEventListener('resize', updateLandscape);
 updateLandscape();
 
 function report(message) {
@@ -353,6 +361,27 @@ for (const type of ['contextmenu', 'selectstart', 'dragstart', 'dblclick']) {
     if (!(event.target instanceof HTMLSelectElement)) event.preventDefault();
   });
 }
+let lastTap = null;
+playSurface.addEventListener('touchstart', event => {
+  if (event.touches.length > 1) lastTap = null;
+}, { passive: true });
+playSurface.addEventListener('touchcancel', () => { lastTap = null; }, { passive: true });
+playSurface.addEventListener('touchend', event => {
+  if (event.touches.length || event.changedTouches.length !== 1 || event.target.closest('input, select, textarea')) {
+    lastTap = null;
+    return;
+  }
+  const { clientX: x, clientY: y } = event.changedTouches[0];
+  const time = event.timeStamp;
+  const repeated = lastTap && time - lastTap.time < 360 && Math.hypot(x - lastTap.x, y - lastTap.y) < 40;
+  lastTap = { time, x, y };
+  if (!repeated || !event.cancelable) return;
+
+  // Drag and resize already use pointer events. Restore clicks for regular buttons.
+  event.preventDefault();
+  const button = event.target.closest('button');
+  if (button && !button.matches('[data-hold], [data-resize], #jump')) button.click();
+}, { passive: false });
 document.addEventListener('pointerdown', event => {
   if (!levelList.hidden && !event.target.closest('.level-picker')) setPicker(false);
 });
@@ -387,7 +416,7 @@ element('#jump').addEventListener('pointerdown', event => { event.preventDefault
 element('#jump').addEventListener('click', event => { if (event.detail === 0) requestJump(); });
 gameLayout.addEventListener('pointerdown', event => {
   if (event.button !== 0 || !playSurface.hasAttribute('data-landscape') ||
-      (!landscapePreview.checked && event.pointerType !== 'touch') ||
+      (!iphonePreview.checked && event.pointerType !== 'touch') ||
       event.target.closest('button, input, select, a, [role="button"]')) return;
   event.preventDefault();
   requestJump();
