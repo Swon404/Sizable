@@ -776,6 +776,7 @@ function draw(now) {
     drawBox({ x: x + 5, y: room.special ? y + h - 5 - cap : y + 5, w: w - 10, h: cap }, palette.red, palette.red, palette.glow);
   }
   if (room.gate) drawGate(room.gate, !state.opened, palette.red, state.gatePending || state.gateTime > 0 && state.gateTime < 0.45);
+  for (const platform of room.redPlatforms || []) drawGate(platform, !state.opened, palette.red, state.gatePending);
   if (room.blue) drawGate(room.blue, state.opened, '#5895ff');
   const { x, y, h } = room.flag;
   drawBox({ x, y, w: 4, h }, palette.edge);

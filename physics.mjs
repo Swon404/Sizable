@@ -29,6 +29,7 @@ function solids(state, through = state.through, includeMovable = true) {
   const { room } = state;
   const blocks = [...room.stone];
   if (room.gate && !state.opened) blocks.push(room.gate);
+  if (!state.opened) blocks.push(...room.redPlatforms || []);
   if (room.special && !through) blocks.push(room.special);
   if (room.button && !room.special) blocks.push(room.button);
   if (room.toggle) blocks.push(room.toggle);
@@ -49,8 +50,8 @@ function fitPush(state, shape, direction, blocks) {
 }
 
 function setGate(state, opened) {
-  const blocking = opened ? state.room.blue : state.room.gate;
-  if (blocking && (overlaps(state.player, blocking) || state.movable && overlaps(state.movable, blocking))) return false;
+  const blocking = opened ? [state.room.blue] : [state.room.gate, ...state.room.redPlatforms || []];
+  if (blocking.some(block => block && (overlaps(state.player, block) || state.movable && overlaps(state.movable, block)))) return false;
   if (state.opened !== opened) {
     state.flash = 0.24;
     if (state.room.gateDuration) state.gateTime = opened ? state.room.gateDuration : 0;
