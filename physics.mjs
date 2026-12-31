@@ -361,6 +361,11 @@ export function tick(state, movement, jump, dt) {
     const lowGravity = gravityZones(room).some(zone => overlaps(player, zone));
     player.vy += (lowGravity ? gravity * 0.23 : gravity) * dt;
     let y = player.y + player.vy * dt;
+    if (player.vy > 0) {
+      for (const ledge of room.oneWays || []) {
+        if (player.y + player.h <= ledge.y + epsilon) blocks.push(ledge);
+      }
+    }
     player.grounded = false;
     let hit = null;
     for (const block of blocks) {
@@ -394,7 +399,7 @@ export function tick(state, movement, jump, dt) {
   if (state.movable) {
     const block = state.movable;
     const falling = { ...block, y: block.y + 210 * dt };
-    for (const platform of [...solids(state, false, false), player]) {
+    for (const platform of [...solids(state, false, false), ...(room.oneWays || []), player]) {
       if (overlaps(falling, platform) && block.y + block.h <= platform.y + epsilon) falling.y = platform.y - block.h;
     }
     block.y = falling.y;

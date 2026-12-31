@@ -1248,7 +1248,7 @@ function drawHitboxOverlay(room) {
   ctx.save();
   ctx.strokeStyle = '#87e5ff';
   ctx.lineWidth = 1.2;
-  const triggers = [room.flag, room.plate, room.timed, room.button, ...(room.portals || []), ...(room.lava || []), ...state.pickups.filter(item => !item.collected),
+  const triggers = [room.flag, room.plate, room.timed, room.button, ...(room.portals || []), ...(room.oneWays || []), ...(room.lava || []), ...state.pickups.filter(item => !item.collected),
     ...gravityZones(room)];
   for (const box of [state.player, ...collisionBoxes(state), ...triggers]) {
     if (box) ctx.strokeRect(box.x, box.y, box.w, box.h);
@@ -1320,6 +1320,17 @@ function drawRoomObjects(room) {
     ctx.restore();
   }
   room.stone.forEach(drawStone);
+  for (const ledge of room.oneWays || []) {
+    drawBox({ ...ledge, h: 4 }, '#9bf0d1');
+    ctx.strokeStyle = '#9bf0d1';
+    for (let x = ledge.x + 8; x < ledge.x + ledge.w - 5; x += cell) {
+      ctx.beginPath();
+      ctx.moveTo(x - 4, ledge.y + 12);
+      ctx.lineTo(x, ledge.y + 8);
+      ctx.lineTo(x + 4, ledge.y + 12);
+      ctx.stroke();
+    }
+  }
   for (const pad of room.springs || []) {
     drawBox(pad, '#713663', '#ff8fe1', palette.glow);
     ctx.textAlign = 'center';
