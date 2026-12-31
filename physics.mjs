@@ -20,6 +20,7 @@ export function start(index, section = 0, level = rooms[index]) {
   return {
     index, section, level, room, hitboxes: level.effectiveHitboxes ?? level.hitboxes ?? 'legacy',
     pickups: (room.pickups || []).map(pickup => ({ ...pickup, collected: false })),
+    gravityDir: 1, gravityContact: null,
     horizontalSpeed: 0, sliding: false,
     brokenPanels: new Set(), rocketFlight: false,
     fireballs: (room.fireballs || []).map(startMotion), portalLocked: false, rocket: false,
@@ -159,14 +160,14 @@ function resizeTo(state, axis, target) {
   if (axis === 'height' && state.through && size < startingSize) return prepareChoices(state);
 
   const growing = size > startingSize;
-  const growDown = axis === 'height' && growing && (onSpecial(state) || state.through === 'down');
-  const passThrough = state.through || growDown || (axis === 'height' && growing && alignedBelow(state));
+  const growDown = state.gravityDir === 1 && axis === 'height' && growing && (onSpecial(state) || state.through === 'down');
+  const passThrough = state.through || growDown || (state.gravityDir === 1 && axis === 'height' && growing && alignedBelow(state));
   const blocks = solids(state, passThrough, false, null);
   if (growDown && !state.opened) blocks.push(room.button);
   const candidate = amount => {
     if (axis === 'width') return { ...player, w: amount, x: player.x + (startingSize - amount) / 2 };
     const x = growDown ? room.special.x + (room.special.w - player.w) / 2 : player.x;
-    return { ...player, x, h: amount, y: growDown ? player.y : player.y + startingSize - amount };
+    return { ...player, x, h: amount, y: growDown || state.gravityDir < 0 ? player.y : player.y + startingSize - amount };
   };
   const pushDirection = axis === 'height' ? 'up' : state.movable?.x < player.x ? 'left' : 'right';
   const canResizeTo = amount => {
@@ -396,14 +397,14 @@ export function tick(state, movement, jump, dt) {
   }
   blocks = solids(state);
   if (jump && player.grounded && !state.through) {
-    player.vy = -jumpSpeed * (state.rocket ? 2.35 : state.boost.jump ? 1.3 : 1);
+    player.vy = -state.gravityDir * jumpSpeed * (state.rocket ? 2.35 : state.boost.jump ? 1.3 : 1);
     state.rocketFlight = state.rocket;
     state.rocket = false;
   }
   if (!state.through) {
     const lowGravity = gravityZones(room).some(zone => overlaps(player, zone));
     const draft = room.updrafts?.find(zone => overlaps(player, zone));
-    const pull = (lowGravity ? gravity * 0.23 : gravity) - (draft?.lift ?? 0);
+    const pull = state.gravityDir * (lowGravity ? gravity * 0.23 : gravity) - (draft?.lift ?? 0);
     const nextVelocity = player.vy + pull * dt;
     player.vy = draft && pull < 0 ? Math.max(Math.min(player.vy, -220), nextVelocity) : nextVelocity;
     let y = player.y + player.vy * dt;
@@ -412,6 +413,7 @@ export function tick(state, movement, jump, dt) {
         if (player.y + player.h <= ledge.y + epsilon) blocks.push(ledge);
       }
     }
+    const falling = player.vy * state.gravityDir > 0;
     player.grounded = false;
     let hit = null;
     let support = null;
@@ -422,18 +424,15 @@ export function tick(state, movement, jump, dt) {
         state.flash = 0.16;
         continue;
       }
-      if (player.vy > 0) {
-        y = block.y - player.h;
+      y = player.vy > 0 ? block.y - player.h : block.y + block.h;
+      if (falling) {
         player.grounded = true;
         support = block;
-      } else {
-        y = block.y + block.h;
-        hit = block;
-      }
+      } else if (player.vy < 0) hit = block;
     }
     const impact = player.vy;
     if (Math.abs(y - (player.y + player.vy * dt)) > epsilon) player.vy = 0;
-    if (support && room.slime?.includes(support)) {
+    if (state.gravityDir > 0 && support && room.slime?.includes(support)) {
       player.vy = -Math.min(720, Math.max(450, impact * 1.18));
       player.grounded = false;
     }
@@ -465,11 +464,19 @@ export function tick(state, movement, jump, dt) {
     }
     block.y = falling.y;
   }
-  const spring = player.grounded && room.springs?.find(pad => standingOn(player, pad));
+  const spring = state.gravityDir > 0 && player.grounded && room.springs?.find(pad => standingOn(player, pad));
   if (spring && !state.through) {
     player.vy = -spring.impulse;
     player.grounded = false;
   }
+  const gravityPad = room.gravityPads?.find(pad => overlaps(player, pad));
+  if (gravityPad && gravityPad !== state.gravityContact) {
+    state.gravityDir *= -1;
+    player.vy = 0;
+    player.grounded = false;
+    state.flash = 0.14;
+  }
+  state.gravityContact = gravityPad;
   usePortal(state);
   updateFloorButton(state);
   stepTriggers(state, dt);
@@ -478,6 +485,7 @@ export function tick(state, movement, jump, dt) {
   if (room.lava?.some(lava => overlaps(player, lava)) ||
       state.fireballs.some(ball => state.hitboxes === 'legacy' ? overlaps(player, ball) : touchesFireball(player, ball)) ||
       room.spikes?.some(spike => hitHazard('spikes', spike)) ||
+      room.ceilingSpikes?.some(spike => hitHazard('ceilingSpikes', spike)) ||
       room.burner && burnerActive(state) && hitHazard('burner', room.burner)) return 'hazard';
   for (const pickup of state.pickups) {
     if (!pickup.collected && overlaps(player, pickup)) {
@@ -486,8 +494,9 @@ export function tick(state, movement, jump, dt) {
       else state.boost[pickup.kind] = Math.max(state.boost[pickup.kind], pickup.duration);
     }
   }
-  if (player.y > roomHeight) return 'fall';
-  if (overlaps(player, room.flag)) {
+  if (player.y > roomHeight || player.y + player.h < 0) return 'fall';
+  const ceilingFinish = room.gravityPads?.length && room.flag.y === cell;
+  if ((!ceilingFinish || state.gravityDir < 0) && overlaps(player, room.flag)) {
     state.finished = true;
     return 'finish';
   }

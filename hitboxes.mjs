@@ -12,7 +12,8 @@ export function hazardOutline(type, box) {
   return Array.from({ length: teeth }, (_, index) => {
     const left = x + index * w / teeth;
     const right = x + (index + 1) * w / teeth;
-    return [[left, y + h], [(left + right) / 2, y], [right, y + h]];
+    const ceiling = type === 'ceilingSpikes';
+    return [[left, ceiling ? y : y + h], [(left + right) / 2, ceiling ? y + h : y], [right, ceiling ? y : y + h]];
   });
 }
 
@@ -32,7 +33,7 @@ function intersects(rect, polygon) {
 }
 
 export function touchesHazard(type, box, player) {
-  if (type === 'spikes') return hazardOutline(type, box).some(polygon => intersects(player, polygon));
+  if (type === 'spikes' || type === 'ceilingSpikes') return hazardOutline(type, box).some(polygon => intersects(player, polygon));
   const outline = hazardOutline(type, box);
   return outline.slice(0, -1).some((point, index) => {
     const next = outline[index + 1];

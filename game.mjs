@@ -1255,6 +1255,7 @@ function drawHitboxOverlay(room) {
   }
   const mode = hitboxOverlay.value === 'compare' ? 'compare' : state.hitboxes;
   for (const spikes of room.spikes || []) drawHazardBounds(ctx, 'spikes', spikes, mode);
+  for (const spikes of room.ceilingSpikes || []) drawHazardBounds(ctx, 'ceilingSpikes', spikes, mode);
   if (room.burner && (burnerActive(state) || mode === 'compare')) drawHazardBounds(ctx, 'burner', room.burner, mode);
   for (const ball of state.fireballs) {
     ctx.strokeStyle = '#ff82b3';
@@ -1471,6 +1472,20 @@ function drawRoomObjects(room) {
     ctx.restore();
   }
   for (const spike of room.spikes || []) drawSpikes(spike);
+  for (const spike of room.ceilingSpikes || []) {
+    ctx.save();
+    ctx.translate(0, spike.y * 2 + spike.h);
+    ctx.scale(1, -1);
+    drawSpikes(spike);
+    ctx.restore();
+  }
+  for (const pad of room.gravityPads || []) {
+    drawBox(pad, '#59328a', '#dbbdff');
+    ctx.fillStyle = '#f2dfff';
+    ctx.font = 'bold 15px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('\u2195', pad.x + pad.w / 2, pad.y + 14);
+  }
   for (const platform of state.platforms) {
     if (platform.absent || platform.y >= roomHeight) continue;
     ctx.save();
@@ -1648,6 +1663,11 @@ function draw(now) {
     ctx.fillText('»', gate.x + gate.w / 2, gate.y + gate.h - 7);
   }
   const { x, y, h } = room.flag;
+  ctx.save();
+  if (y === cell) {
+    ctx.translate(0, 2 * y + h);
+    ctx.scale(1, -1);
+  }
   drawBox({ x, y, w: 4, h }, palette.edge);
   ctx.fillStyle = palette.flag;
   ctx.beginPath();
@@ -1655,6 +1675,7 @@ function draw(now) {
   ctx.lineTo(x + 31, y + 9);
   ctx.lineTo(x + 4, y + 18);
   ctx.fill();
+  ctx.restore();
   if (state.choices?.[preview]) drawGhost(state.choices[preview]);
   drawRaceGhost(now);
   drawBox(player, palette.player, state.rocket ? palette.special : palette.playerEdge, palette.glow);

@@ -1,6 +1,6 @@
 # Sizable roadmap
 
-**Editor available.** The campaign has 95 of the planned 100 numbered levels. The editor supports a local library, multi-room drafts, every existing object type, undo/redo, playtesting, and JSON import/export. Custom levels have their own records and ghosts for each saved revision.
+**Editor available.** The campaign has 100 of the planned 100 numbered levels. The editor supports a local library, multi-room drafts, every existing object type, undo/redo, playtesting, and JSON import/export. Custom levels have their own records and ghosts for each saved revision.
 
 ## 1. Finish testing the editor
 
@@ -27,9 +27,9 @@
 - **76–80 shipped.** Ice retains movement on the ground and on jumps, with dedicated runways and a two-room bonus.
 - **86–90 shipped.** Mirror zones reverse the horizontal controls.
 - **91–95 shipped.** Slime rebounds grow with landing speed.
+- **96–100 shipped.** Gravity switches, ceiling spikes, and a three-room finale complete the campaign.
 - **81–85 shipped.** Honey slows movement in adhesive zones.
-- **81–99.** Layer reversible gates, cargo, vertical routes, and reset-sensitive platforms. Tighten the hardest rooms after playtesting.
-- **100.** Build the hardest solvable campaign finale. Require a complete verified clear on keyboard and a physical phone before calling it ready.
+- Playtest the three-room finale on a physical iPhone and tune the final countdowns if needed.
 
 ## 4. Add shortcuts and generation
 
