@@ -15,7 +15,7 @@ let levelIndex = 0;
 let activeTrack = null;
 let context;
 let cues;
-let ignition;
+let burnerSound;
 let started = false;
 const available = { music: false, effects: false };
 
@@ -87,23 +87,27 @@ musicControl.addEventListener('change', syncMusic);
 window.addEventListener('pointerdown', unlock);
 window.addEventListener('keydown', unlock);
 
-function playIgnition() {
-  if (!ignition) {
-    const length = Math.floor(context.sampleRate * 0.43);
-    ignition = context.createBuffer(1, length, context.sampleRate);
-    const samples = ignition.getChannelData(0);
-    let rumble = 0;
+function playBurner() {
+  if (!burnerSound) {
+    const duration = 0.88;
+    const sampleRate = context.sampleRate;
+    const length = Math.floor(sampleRate * duration);
+    burnerSound = context.createBuffer(1, length, sampleRate);
+    const samples = burnerSound.getChannelData(0);
+    const smoothing = 1 - Math.exp(-2 * Math.PI * 420 / sampleRate);
+    let filteredNoise = 0;
     for (let i = 0; i < length; i++) {
-      const t = i / context.sampleRate;
+      const t = i / sampleRate;
       const noise = Math.random() * 2 - 1;
-      rumble += (noise - rumble) * 0.12;
-      const envelope = Math.min(1, t / 0.009) * Math.exp(-t * 8) * Math.min(1, (0.43 - t) / 0.04);
-      const click = noise * Math.exp(-t * 67);
-      samples[i] = (rumble * 0.63 + noise * 0.09 + click * 0.23) * envelope;
+      filteredNoise += (noise - filteredNoise) * smoothing;
+      const fadeIn = Math.min(1, t / 0.16);
+      const fadeOut = Math.min(1, (length - 1 - i) / (sampleRate * 0.30));
+      const envelope = Math.sin(fadeIn * Math.PI / 2) * Math.sin(fadeOut * Math.PI / 2);
+      samples[i] = filteredNoise * envelope * 0.16;
     }
   }
   const source = context.createBufferSource();
-  source.buffer = ignition;
+  source.buffer = burnerSound;
   source.connect(context.destination);
   source.onended = () => source.disconnect();
   source.start();
@@ -112,7 +116,7 @@ function playIgnition() {
 export function playCue(name) {
   if (!effectsControl.checked || context?.state !== 'running') return;
   if (name === 'burner') {
-    playIgnition();
+    playBurner();
     return;
   }
   if (!cues || !sprite[name]) return;
