@@ -1,8 +1,8 @@
-import { blueBlocks, burnerActive, collisionBoxes, choose, gravityZones, onSpecial, resetSize, resize, start, tick } from './physics.mjs';
+import { blueBlocks, burnerActive, choose, collisionBoxes, gravityZones, onSpecial, resetSize, resize, speedGateOpen, start, tick } from './physics.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
 import { hazardOutline, hitboxNames } from './hitboxes.mjs';
-import { compileLevel, defaultHitboxKey, readPublishedLevels, savedDrafts } from './level-data.mjs';
+import { compileLevel, readPublishedLevels, savedDrafts } from './level-data.mjs';
 import { addRunResult, beginRun, endRunAttempt, failRun, nextRunLevel, readRunResult, runModes, runRecordKey, runTimes, startingLives } from './runs.mjs';
 
 const element = selector => document.querySelector(selector);
@@ -36,7 +36,6 @@ const runSplits = element('#run-splits');
 const runClockMode = element('#run-clock-mode');
 const runLifeLimit = element('#run-life-limit');
 const runDeadline = element('#run-deadline');
-const runHitboxes = element('#run-hitboxes');
 const customLibrary = element('#custom-library');
 let fromCustomLibrary = false;
 let draftEntries = [];
@@ -44,7 +43,11 @@ let publicEntries = [];
 let catalogueLoad = null;
 let playlist = [];
 const playlistKey = 'sizable-run-playlist';
-const hitboxDefault = element('#hitbox-default');
+const forgivingHitboxes = element('#forgiving-hitboxes');
+const hitboxPreference = 'sizable-play-hitboxes';
+let globalHitboxes = 'legacy';
+try { if (localStorage.getItem(hitboxPreference) === 'forgiving') globalHitboxes = 'forgiving'; }
+catch { /* Keep the original hitboxes when storage is unavailable. */ }
 const hitboxOverlay = element('#hitbox-overlay');
 let backgroundStartedAt = null;
 const runExit = element('#run-exit');
@@ -70,7 +73,7 @@ for (const index of rooms.keys()) {
   button.textContent = levelTitle(index);
   const badge = document.createElement('small');
   badge.className = 'level-hitbox-badge';
-  badge.textContent = hitboxNames[rooms[index].hitboxes ?? 'legacy'];
+  badge.textContent = hitboxNames[globalHitboxes];
   button.append(badge);
   button.addEventListener('click', () => load(index));
   levelList.append(button);
@@ -304,7 +307,10 @@ function updateLevelLabel() {
   const chamber = sections?.length > 1 ? ` / ${sectionLabel} ${state.section + 1}/${sections.length}` : '';
   level.textContent = (customKey ? name : levelTitle(state.index)) + chamber;
   level.title = level.textContent + ' · ' + hitboxNames[state.hitboxes] + ' hitboxes';
-  element('#hitbox-profile').textContent = hitboxNames[state.hitboxes] + ' hitboxes for this level.';
+  forgivingHitboxes.checked = globalHitboxes === 'forgiving';
+  forgivingHitboxes.disabled = Boolean(challenge);
+  element('#hitbox-profile').textContent = hitboxNames[state.hitboxes] + ' hitboxes. ' + (challenge
+    ? 'This run keeps its starting rules.' : 'Records are saved separately for each setting.');
   level.disabled = Boolean(customKey || challenge);
   element('#open-editor').disabled = Boolean(challenge);
   element('#custom-levels').disabled = Boolean(challenge);
@@ -313,7 +319,7 @@ function updateLevelLabel() {
   element('#open-editor').textContent = customKey ? (fromCustomLibrary ? 'Back to levels' : 'Back to editor') : 'Level editor';
   for (const [index, button] of [...levelList.children].entries()) {
     button.setAttribute('aria-current', String(!customKey && index === state.index));
-    button.title = hitboxNames[rooms[index].hitboxes ?? 'legacy'] + ' hitboxes';
+    button.querySelector('.level-hitbox-badge').textContent = hitboxNames[globalHitboxes];
   }
 }
 
@@ -328,7 +334,7 @@ function closeSettings() {
 
 function load(index, ghost = null, definition = rooms[index]) {
   closeSettings();
-  state = start(index, 0, definition);
+  state = start(index, 0, withHitboxes(definition, challenge?.hitboxes));
   attemptStarted = null;
   recording = [];
   raceGhost = ghost;
@@ -484,6 +490,10 @@ function resumeCampaign() {
     ({ state, attemptStarted, recording, raceGhost, ghostCursor } = campaignRun);
     if (attemptStarted !== null) attemptStarted += performance.now() - campaignRun.pausedAt;
     campaignRun = null;
+    if (state.hitboxes !== globalHitboxes) {
+      load(state.index, null, state.level);
+      return;
+    }
   }
   preparePlayView();
 }
@@ -506,7 +516,7 @@ function loadPublicLevels() {
         label: entry.level.name + ' · r' + entry.revision,
         author: entry.author,
         level: { ...entry.level, source: (entry.level.name + ' by ' + entry.author + ' (r' + entry.revision + ')').slice(0, 150) },
-        definition: { ...compileLevel(entry.level), customKey: 'public:' + entry.id + ':' + entry.revision, allowHitboxOverride: false },
+        definition: { ...compileLevel(entry.level), customKey: 'public:' + entry.id + ':' + entry.revision },
       }));
       return publicEntries;
     }).catch(error => {
@@ -549,7 +559,7 @@ async function showPublicLevels() {
     element('#public-level-list').replaceChildren(...levels.map(entry => {
       const row = document.createElement('li');
       const name = document.createElement('span');
-      name.textContent = entry.label + ' by ' + entry.author + ' · ' + hitboxNames[entry.level.hitboxes] + ' hitboxes';
+      name.textContent = entry.label + ' by ' + entry.author;
       row.append(name);
       for (const [label, action] of [
         ['Play', () => playLibraryLevel(entry.definition)], ['Download', () => downloadLevel(entry.level)],
@@ -584,7 +594,7 @@ function openCustomLibrary() {
   list.replaceChildren(...drafts.map(draft => {
     const row = document.createElement('li');
     const name = document.createElement('span');
-    name.textContent = draft.level.name + ' · ' + hitboxNames[draft.level.hitboxes] + ' hitboxes';
+    name.textContent = draft.level.name;
     if (draft.level.source) name.title = 'Remixed from ' + draft.level.source;
     const play = document.createElement('button');
     play.textContent = 'Play';
@@ -696,7 +706,7 @@ function runSelection() {
   const input = runLifeLimit.value === '' ? (mode === 'lives' ? startingLives : 0) : runLifeLimit.valueAsNumber;
   return { mode, first: Number(first), last: Number(last), clock: runClockMode.value, entries,
     lifeLimit: mode === 'pb' ? 1 : input === 0 ? null : input,
-    deadline: Math.round((runDeadline.value === '' ? 0 : runDeadline.valueAsNumber) * 6000), hitboxes: runHitboxes.value };
+    deadline: Math.round((runDeadline.value === '' ? 0 : runDeadline.valueAsNumber) * 6000), hitboxes: globalHitboxes };
 }
 
 function lookupRun({ mode, first, last, entries, ...options }) {
@@ -718,8 +728,7 @@ function updateRunSetup() {
     : clock === 'rta' ? 'RTA counts everything from Start, including pauses.'
       : 'Both clocks are shown. RTA ranks the result and sets any deadline.';
   const rules = mode === 'pb' ? 'Beat each saved level time on the first attempt. ' : '';
-  const pinned = hitboxes === 'level' ? '' : ' Original releases keep their rules.';
-  element('#run-rules').textContent = rules + clockRule + pinned;
+  element('#run-rules').textContent = rules + clockRule + ' ' + hitboxNames[hitboxes] + ' hitboxes.';
   const invalid = !runLifeLimit.disabled && !runLifeLimit.checkValidity() || !runDeadline.checkValidity();
   element('#run-start').disabled = first > last || invalid;
   const bestSplits = element('#run-best-splits');
@@ -736,7 +745,7 @@ function updateRunSetup() {
     element('#run-latest').textContent = '';
     return;
   }
-  const missing = mode === 'pb' && (entries?.map(entry => entry.definition) ?? rooms.slice(first, last + 1)).some(room => readBest(runDefinition(room, hitboxes)) === null);
+  const missing = mode === 'pb' && (entries?.map(entry => entry.definition) ?? rooms.slice(first, last + 1)).some(room => readBest(withHitboxes(room, hitboxes)) === null);
   if (missing) {
     element('#run-start').disabled = true;
     element('#run-record').textContent = 'Set a personal best on each selected level first.';
@@ -767,18 +776,18 @@ for (const index of rooms.keys()) {
   runLast.add(new Option(String(index + 1), index));
 }
 runLast.value = rooms.length - 1;
-for (const field of [runMode, runRange, runFirst, runLast, runClockMode, runLifeLimit, runDeadline, runHitboxes]) field.addEventListener('change', updateRunSetup);
+for (const field of [runMode, runRange, runFirst, runLast, runClockMode, runLifeLimit, runDeadline]) field.addEventListener('change', updateRunSetup);
 
-function runDefinition(room, choice) {
-  return room.allowHitboxOverride && choice && choice !== 'level' ? { ...room, effectiveHitboxes: choice } : room;
+function withHitboxes(room, choice = globalHitboxes) {
+  return { ...room, effectiveHitboxes: choice };
 }
 
 function startRun({ mode, first, last, entries = null, ...options }) {
   const definitions = entries?.map(entry => entry.definition) ?? rooms.slice(first, last + 1);
-  const targets = mode === 'pb' ? definitions.map(room => readBest(runDefinition(room, options.hitboxes))) : [];
+  const targets = mode === 'pb' ? definitions.map(room => readBest(withHitboxes(room, options.hitboxes))) : [];
   const run = beginRun(mode, first, last, entries?.length ?? rooms.length, { ...options, startedAt: Date.now(), targets });
   if (!challenge) returnLevel = state.index;
-  challenge = { ...run, entries, hitboxes: options.hitboxes ?? 'level' };
+  challenge = { ...run, entries, hitboxes: options.hitboxes ?? globalHitboxes };
   loadRunLevel();
   report(runModes[mode] + (entries ? ' · Custom playlist' : ' · Levels ' + (first + 1) + '–' + (last + 1)));
 }
@@ -786,7 +795,7 @@ function startRun({ mode, first, last, entries = null, ...options }) {
 function loadRunLevel() {
   const entry = challenge.entries?.[challenge.level];
   const index = entry ? entry.index ?? returnLevel : challenge.level;
-  load(index, null, runDefinition(entry?.definition ?? rooms[index], challenge.hitboxes));
+  load(index, null, entry?.definition ?? rooms[index]);
 }
 
 function exitRun() {
@@ -957,12 +966,15 @@ settingsToggle.addEventListener('click', () => {
   settingsToggle.setAttribute('aria-expanded', 'true');
 });
 try {
-  if (localStorage.getItem(defaultHitboxKey) === 'legacy') hitboxDefault.value = 'legacy';
   const overlay = localStorage.getItem('sizable-hitbox-overlay');
   if (['off', 'active', 'compare'].includes(overlay)) hitboxOverlay.value = overlay;
 } catch { /* Use the defaults when storage is unavailable. */ }
-hitboxDefault.addEventListener('change', () => {
-  try { localStorage.setItem(defaultHitboxKey, hitboxDefault.value); } catch { /* Keep the browser default. */ }
+forgivingHitboxes.addEventListener('change', () => {
+  if (challenge) return;
+  globalHitboxes = forgivingHitboxes.checked ? 'forgiving' : 'legacy';
+  try { localStorage.setItem(hitboxPreference, globalHitboxes); } catch { /* Keep the setting for this session. */ }
+  load(state.index, null, state.level);
+  report(hitboxNames[globalHitboxes] + ' hitboxes applied. Level restarted.');
 });
 hitboxOverlay.addEventListener('change', () => {
   try { localStorage.setItem('sizable-hitbox-overlay', hitboxOverlay.value); } catch { /* Keep the view for this session. */ }
@@ -1446,6 +1458,13 @@ function draw(now) {
   for (const blue of blueBlocks(room)) drawGate(blue, state.opened, '#5895ff');
   if (room.cargoGate) drawGate(room.cargoGate, !state.cargoOpen, palette.special);
   if (room.exitGate) drawGate(room.exitGate, !state.exitOpen, palette.special, state.exitOpen && state.gateTime < 0.45);
+  for (const gate of room.speedGates || []) {
+    drawGate(gate, !speedGateOpen(state, gate), palette.player);
+    ctx.fillStyle = palette.playerEdge;
+    ctx.font = 'bold 16px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('»', gate.x + gate.w / 2, gate.y + gate.h - 7);
+  }
   const { x, y, h } = room.flag;
   drawBox({ x, y, w: 4, h }, palette.edge);
   ctx.fillStyle = palette.flag;

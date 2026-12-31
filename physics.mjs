@@ -36,6 +36,7 @@ function solids(state, through = state.through, includeMovable = true) {
   if (room.cargoGate && !state.cargoOpen) blocks.push(room.cargoGate);
   if (room.exitGate && !state.exitOpen) blocks.push(room.exitGate);
   if (!state.opened) blocks.push(...room.redPlatforms || []);
+  for (const gate of room.speedGates || []) if (!speedGateOpen(state, gate)) blocks.push(gate);
   if (room.special && !through) blocks.push(room.special);
   if (room.button && !room.special && room.buttonSide !== 'floor') blocks.push(room.button);
   if (room.toggle) blocks.push(room.toggle);
@@ -47,6 +48,10 @@ function solids(state, through = state.through, includeMovable = true) {
 }
 
 export function collisionBoxes(state) { return solids(state); }
+
+export function speedGateOpen(state, gate) {
+  return state.boost.speed > 0 || overlaps(state.player, gate) || Boolean(state.movable && overlaps(state.movable, gate));
+}
 
 function fitPush(state, shape, direction, blocks) {
   const block = state.movable;

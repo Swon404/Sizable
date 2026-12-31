@@ -3,7 +3,6 @@ import { cell, roomHeight } from './rooms.mjs';
 export const rows = roomHeight / cell;
 export const formatVersion = 2;
 export const draftStoragePrefix = 'sizable:draft:';
-export const defaultHitboxKey = 'sizable-hitbox-default';
 export const maxFileSize = 2_000_000;
 export const maxRooms = 12;
 export const circuitSymbols = ['◇', '○', '△', '□', '☆', '＋', '×', '⬡'];
@@ -31,6 +30,7 @@ export const objects = {
   gate: { label: 'Red gate', group: 'Gates', color: '#ff4267', size: [2, 8], marker: 'R' },
   redPlatform: { label: 'Red platform', group: 'Gates', color: '#ff5374', size: [4, 1], marker: 'R' },
   blue: { label: 'Blue gate or platform', group: 'Gates', color: '#669aff', size: [2, 8], marker: 'B' },
+  speedGate: { label: 'Speed gate', group: 'Gates', color: '#25e7f1', size: [2, 8], marker: '»' },
   exitGate: { label: 'Timed exit gate', group: 'Gates', color: '#ffc96e', size: [2, 8], marker: 'T' },
 };
 
@@ -121,6 +121,7 @@ function playableRoom(room) {
     pickups: ['speedPickup', 'jumpPickup'].flatMap(type => of(type).map(item => ({
       ...rect(item), kind: type === 'speedPickup' ? 'speed' : 'jump', duration: item.duration,
     }))),
+    speedGates: of('speedGate').map(rect),
     platforms: of('log').map(item => ({ ...rect(item), kind: 'log', delay: item.delay })),
   };
   for (const type of ['special', 'burner', 'movable', 'plate', 'cargoGate', 'toggle', 'exitGate']) {
@@ -147,6 +148,7 @@ function playableRoom(room) {
   if (roomData.special) fail(floor, 'Pair the resize-through block with a floor button.');
   fail(!roomData.plate || roomData.movable, 'Add a crate to hold down the plate.');
   fail(!roomData.cargoGate || roomData.plate, 'A cargo gate needs a crate plate.');
+  fail(!roomData.speedGates.length || of('speedPickup').length, 'A speed gate needs a speed boost in this room.');
   const switches = of('circuitSwitch').sort((a, b) => a.order - b.order);
   const clues = of('clue');
   if (switches.length) {
@@ -208,7 +210,7 @@ export function savedDrafts(storage) {
 
 export function compileLevel(value, roomIndex = null) {
   const level = readLevel(value);
-  const rules = { hitboxes: level.hitboxes, allowHitboxOverride: level.version >= 2 };
+  const rules = { hitboxes: level.hitboxes };
   if (roomIndex !== null) {
     requireValid(inRange(roomIndex, 0, level.rooms.length - 1), 'Choose a room to test.');
     const room = playableRoom(level.rooms[roomIndex]);

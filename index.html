@@ -68,7 +68,7 @@
           <label hidden><input id="effects-toggle" type="checkbox" checked> Effects</label>
         </div>
         <label><input id="iphone-preview" type="checkbox"> iPhone 15 preview</label>
-        <label>New level hitboxes <select id="hitbox-default"><option value="forgiving">Forgiving</option><option value="legacy">Original</option></select></label>
+        <label><input id="forgiving-hitboxes" type="checkbox"> Forgiving hitboxes (all levels)</label>
         <label>Show hitboxes <select id="hitbox-overlay"><option value="off">Off</option><option value="active">Active rules</option><option value="compare">Compare hazards</option></select></label>
         <p id="hitbox-profile"></p>
         <p id="hitbox-legend" hidden>Pink dashed shows original hazard bounds. Green shows forgiving outlines. Cyan marks collision and trigger areas in the room.</p>
@@ -86,7 +86,6 @@
             <button id="playlist-add" type="button">Add to run</button>
             <ol id="playlist-order"></ol>
           </div>
-          <label>Run hitboxes <select id="run-hitboxes"><option value="level">Level rules</option><option value="legacy">Original on compatible levels</option><option value="forgiving">Forgiving on compatible levels</option></select></label>
           <label>Clock <select id="run-clock-mode"><option value="igt">In-game (IGT)</option><option value="rta">Real time (RTA)</option><option value="both">Both (rank by RTA)</option></select></label>
           <label>Lives <input id="run-life-limit" type="number" min="0" max="99" placeholder="Mode default"></label>
           <label>Time limit (minutes) <input id="run-deadline" type="number" min="0" max="1440" step="any" placeholder="No limit"></label>

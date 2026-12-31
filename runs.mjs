@@ -71,9 +71,10 @@ export function runRecordKey(mode, first, last, levels, options = {}) {
   const { clock = 'igt', lifeLimit = mode === 'lives' ? startingLives : mode === 'pb' ? 1 : null, deadline = 0,
     hitboxes = 'level' } = options;
   const base = 'sizable-run:' + [mode, first + 1, last + 1, versions].join(':');
-  const standard = mode !== 'pb' && clock === 'igt' && !deadline && hitboxes === 'level' &&
+  const originalRange = hitboxes === 'legacy' && levels.slice(first, last + 1).every(level => (level.hitboxes ?? 'legacy') === 'legacy');
+  const standard = mode !== 'pb' && clock === 'igt' && !deadline && (hitboxes === 'level' || originalRange) &&
     lifeLimit === (mode === 'lives' ? startingLives : null);
-  return standard ? base : base + ':' + [clock, lifeLimit ?? 'unlimited', deadline, hitboxes].join(':');
+  return standard ? base : base + ':' + [clock, lifeLimit ?? 'unlimited', deadline, 'global-' + hitboxes].join(':');
 }
 
 export function addRunResult(previous, run) {
