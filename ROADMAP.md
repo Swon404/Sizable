@@ -28,7 +28,7 @@
 - **86–90 shipped.** Mirror zones reverse the horizontal controls.
 - **91–95 shipped.** Slime rebounds grow with landing speed.
 - **96–100 shipped.** Gravity switches, ceiling spikes, and a three-room finale complete the campaign.
-- **81–85 shipped.** Honey slows movement in adhesive zones.
+- **81–85 shipped.** Route keys open matching gates and make detours necessary.
 - Playtest the three-room finale on a physical iPhone and tune the final countdowns if needed.
 
 ## 4. Add shortcuts and generation

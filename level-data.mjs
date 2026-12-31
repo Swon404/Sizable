@@ -21,7 +21,8 @@ export const objects = {
   oneWay: { label: 'One-way platform', group: 'Terrain', color: '#9bf0d1', size: [3, 1], marker: '↑', singleRow: true },
   phasePlatform: { label: 'Phase platform', group: 'Terrain', color: '#76efbc', size: [4, 1], marker: '◌', singleRow: true, solidFor: 1.4, awayFor: 1, offset: 0 },
   mirror: { label: 'Mirror zone', group: 'Terrain', color: '#db9def', size: [6, 5], marker: 'M' },
-  honey: { label: 'Honey zone', group: 'Terrain', color: '#e9a945', size: [5, 3], marker: '⬡' },
+  key: { label: 'Route key', group: 'Pickups', color: '#ffe27b', size: [1, 1], marker: 'K', fixed: true, channel: 1 },
+  keyGate: { label: 'Key gate', group: 'Gates', color: '#ffe27b', size: [2, 8], marker: 'K', channel: 1 },
   slime: { label: 'Bouncy slime', group: 'Terrain', color: '#97ef54', size: [4, 1], marker: 'S', singleRow: true },
   ice: { label: 'Ice', group: 'Terrain', color: '#8deeff', size: [4, 1], marker: '◇', singleRow: true },
   conveyor: { label: 'Conveyor belt', group: 'Terrain', color: '#ffbf76', size: [4, 1], marker: '→', singleRow: true, velocity: 150 },
@@ -55,7 +56,7 @@ export const objects = {
 export function makeObject(type, x, y, w = objects[type].size[0], h = objects[type].size[1]) {
   const spec = objects[type];
   const result = { type, x, y, w, h };
-  for (const field of ['delay', 'recovery', 'duration', 'text', 'travelX', 'travelY', 'period', 'pair', 'impulse', 'velocity', 'axis', 'sizeCells', 'lift', 'solidFor', 'awayFor', 'offset']) {
+  for (const field of ['delay', 'recovery', 'duration', 'text', 'travelX', 'travelY', 'period', 'pair', 'impulse', 'velocity', 'axis', 'sizeCells', 'lift', 'solidFor', 'awayFor', 'offset', 'channel']) {
     if (spec[field] !== undefined) result[field] = spec[field];
   }
   return result;
@@ -89,7 +90,7 @@ export function readLevel(value) {
         typeof room.hint === 'string' && room.hint.length <= 180 && inRange(room.columns, 18, 120) &&
         seconds(room.gateDuration, 0, 120) && Array.isArray(room.objects) && room.objects.length <= 500,
         label + ' has invalid settings.');
-      const items = room.objects.map(item => {
+      const items = room.objects.filter(item => item?.type !== 'honey').map(item => {
         const spec = item && Object.hasOwn(objects, item.type) && objects[item.type];
         requireValid(spec && inRange(item.x, 0, room.columns - 1) && inRange(item.y, 0, rows - 1) &&
           inRange(item.w, 1, room.columns - item.x) && inRange(item.h, 1, rows - item.y) &&
@@ -101,6 +102,10 @@ export function readLevel(value) {
           if (spec[field] === undefined) continue;
           requireValid(seconds(item[field], 0.05, 120), label + ' has an invalid timer.');
           result[field] = item[field];
+        }
+        if (spec.channel !== undefined) {
+          requireValid(inRange(item.channel, 1, 8), label + ' has an invalid key channel.');
+          result.channel = item.channel;
         }
         if (item.type === 'phasePlatform') {
           requireValid(seconds(item.solidFor, 0.3, 12) && seconds(item.awayFor, 0.3, 12) &&
@@ -178,7 +183,9 @@ function playableRoom(room) {
     ceilingSpikes: of('ceilingSpikes').map(rect), gravityPads: of('gravityPad').map(rect),
     mirrors: of('mirror').map(rect),
     slime: of('slime').map(rect),
-    honey: of('honey').map(rect), ice: of('ice').map(rect),
+    ice: of('ice').map(rect),
+    keys: of('key').map(item => ({ ...rect(item), channel: item.channel })),
+    keyGates: of('keyGate').map(item => ({ ...rect(item), channel: item.channel })),
     phasePlatforms: of('phasePlatform').map(({ solidFor, awayFor, offset, ...item }) => ({ ...rect(item), solidFor, awayFor, offset })),
     updrafts: of('updraft').map(item => ({ ...rect(item), lift: item.lift })),
     shapeGates: of('shapeGate').map(item => ({ ...rect(item), axis: item.axis, size: item.sizeCells * cell })),
@@ -222,6 +229,8 @@ function playableRoom(room) {
   if (roomData.special) fail(floor, 'Pair the resize-through block with a floor button.');
   fail(!roomData.plate || roomData.movable, 'Add a crate to hold down the plate.');
   fail(!roomData.cargoGate || roomData.plate, 'A cargo gate needs a crate plate.');
+  for (const gate of roomData.keyGates) fail(roomData.keys.some(key => key.channel === gate.channel), 'Each key gate needs a route key on its channel.');
+  for (const key of roomData.keys) fail(roomData.keyGates.some(gate => gate.channel === key.channel), 'Each route key needs a gate on its channel.');
   fail(!roomData.rocketPanels.length || of('rocketPickup').length, 'A rocket panel needs a rocket pickup in this room.');
   fail(!roomData.speedGates.length || of('speedPickup').length, 'A speed gate needs a speed boost in this room.');
   const switches = of('circuitSwitch').sort((a, b) => a.order - b.order);

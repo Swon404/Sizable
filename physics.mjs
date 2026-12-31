@@ -19,6 +19,7 @@ export function start(index, section = 0, level = rooms[index]) {
   const room = level.sections?.[section] ?? level;
   return {
     index, section, level, room, hitboxes: level.effectiveHitboxes ?? level.hitboxes ?? 'legacy',
+    keys: (room.keys || []).map(key => ({ ...key, collected: false })),
     pickups: (room.pickups || []).map(pickup => ({ ...pickup, collected: false })),
     gravityDir: 1, gravityContact: null,
     mirrored: false, mirrorHold: 0, lastMovement: 0,
@@ -41,6 +42,7 @@ function solids(state, through = state.through, includeMovable = true, shape = s
   blocks.push(...(room.phasePlatforms || []).filter(platform => phasePlatformActive(state, platform)));
   blocks.push(...(room.rocketPanels || []).filter(panel => !state.brokenPanels.has(panel)));
   blocks.push(...(room.ice || []));
+  blocks.push(...(room.keyGates || []).filter(gate => !keyGateOpen(state, gate)));
   if (room.gate && !state.opened) blocks.push(room.gate);
   if (room.cargoGate && !state.cargoOpen) blocks.push(room.cargoGate);
   if (room.exitGate && !state.exitOpen) blocks.push(room.exitGate);
@@ -57,6 +59,10 @@ function solids(state, through = state.through, includeMovable = true, shape = s
 }
 
 export function collisionBoxes(state) { return solids(state); }
+
+export function keyGateOpen(state, gate) {
+  return !state.keys.some(key => key.channel === gate.channel && !key.collected);
+}
 
 export function shapeGateOpen(shape, gate) {
   return Math.abs(shape[gate.axis] - gate.size) < 0.001;
@@ -373,7 +379,6 @@ export function tick(state, movement, jump, dt) {
   const leavesBelt = belt && jump && fits({ ...player, y: player.y - 1 }, blocks, state.width);
   const onIce = player.grounded && room.ice?.some(tile => standingOn(player, tile));
   if (player.grounded) state.sliding = Boolean(onIce);
-  const inHoney = room.honey?.some(zone => overlaps(player, zone));
   const mirrored = inMirrorZone(state);
   if (mirrored !== state.mirrored) {
     // A direction held across the seam must not send the player straight back out.
@@ -386,8 +391,7 @@ export function tick(state, movement, jump, dt) {
   if (state.mirrorHold) movement = 0;
   else if (mirrored) movement = -movement;
   const desiredSpeed = movement * speed * (state.boost.speed ? 1.4 : 1) * (state.sliding ? 1.25 : 1);
-  if (inHoney) state.horizontalSpeed = desiredSpeed * 0.36;
-  else if (state.sliding) {
+  if (state.sliding) {
     const acceleration = onIce ? (movement ? 470 : 155) : (movement ? 840 : 85);
     const change = Math.max(-acceleration * dt, Math.min(acceleration * dt, desiredSpeed - state.horizontalSpeed));
     state.horizontalSpeed += change;
@@ -498,6 +502,11 @@ export function tick(state, movement, jump, dt) {
       room.spikes?.some(spike => hitHazard('spikes', spike)) ||
       room.ceilingSpikes?.some(spike => hitHazard('ceilingSpikes', spike)) ||
       room.burner && burnerActive(state) && hitHazard('burner', room.burner)) return 'hazard';
+  for (const key of state.keys) {
+    if (key.collected || !overlaps(player, key)) continue;
+    key.collected = true;
+    state.flash = 0.14;
+  }
   for (const pickup of state.pickups) {
     if (!pickup.collected && overlaps(player, pickup)) {
       pickup.collected = true;

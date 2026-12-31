@@ -1,4 +1,4 @@
-import { blueBlocks, burnerActive, choose, collisionBoxes, gravityZones, phasePlatformActive, phaseProgress, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
+import { blueBlocks, burnerActive, choose, collisionBoxes, gravityZones, keyGateOpen, phasePlatformActive, phaseProgress, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
 import { hazardOutline, hitboxNames } from './hitboxes.mjs';
@@ -1313,6 +1313,15 @@ function drawFloorSwitch(plate, color, pressed) {
   drawBox({ x: plate.x + 5, y: plate.y + Number(pressed) * 4, w: plate.w - 10, h: 7 }, color, color, palette.glow);
 }
 
+function drawKeyChannel(item, baseline) {
+  ctx.save();
+  ctx.fillStyle = '#fff1ac';
+  ctx.font = 'bold 12px system-ui';
+  ctx.textAlign = 'center';
+  ctx.fillText(String(item.channel), item.x + item.w / 2, baseline);
+  ctx.restore();
+}
+
 function drawRoomObjects(room) {
   for (const zone of gravityZones(room)) {
     ctx.save();
@@ -1349,20 +1358,6 @@ function drawRoomObjects(room) {
     ctx.font = 'bold 15px system-ui';
     for (let x = zone.x + 8; x + 22 < zone.x + zone.w; x += 54) {
       ctx.fillText('\u2190\u2192', x, zone.y + 19);
-    }
-    ctx.restore();
-  }
-  for (const zone of room.honey || []) {
-    ctx.save();
-    ctx.globalAlpha = 0.48;
-    drawBox(zone, '#88601d', '#fbd279');
-    ctx.strokeStyle = '#f7c365';
-    for (let x = zone.x + 9; x < zone.x + zone.w; x += cell) {
-      for (let y = zone.y + 9; y < zone.y + zone.h; y += cell) {
-        ctx.beginPath();
-        ctx.arc(x, y, 4, 0, Math.PI * 2);
-        ctx.stroke();
-      }
     }
     ctx.restore();
   }
@@ -1641,6 +1636,16 @@ function draw(now) {
   for (const blue of blueBlocks(room)) drawGate(blue, state.opened, '#5895ff');
   if (room.cargoGate) drawGate(room.cargoGate, !state.cargoOpen, palette.special);
   if (room.exitGate) drawGate(room.exitGate, !state.exitOpen, palette.special, state.exitOpen && state.gateTime < 0.45);
+  for (const gate of room.keyGates || []) {
+    drawGate(gate, !keyGateOpen(state, gate), '#e4b94f');
+    drawBox({ x: gate.x, y: gate.y + gate.h / 2 - 9, w: gate.w, h: 18 }, '#47341a');
+    drawKeyChannel(gate, gate.y + gate.h / 2 + 4);
+  }
+  for (const key of state.keys) {
+    if (key.collected) continue;
+    drawBox(key, '#705019', '#ffe68e', palette.glow);
+    drawKeyChannel(key, key.y + key.h - 4);
+  }
   for (const gate of room.shapeGates || []) {
     const passable = shapeGateOpen(state.player, gate);
     drawGate(gate, !passable, '#ac70dc');
