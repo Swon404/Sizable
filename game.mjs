@@ -1366,6 +1366,18 @@ function drawRoomObjects(room) {
       (active ? platform.solidFor : platform.awayFor);
     drawBox({ ...platform, y: platform.y + platform.h - 3, w: platform.w * Math.min(1, remaining), h: 3 }, '#b9ffeb');
   }
+  for (const tile of room.ice || []) {
+    drawBox(tile, '#326c8a', '#a3f4ff');
+    drawBox({ ...tile, h: 3 }, '#c6faff');
+    ctx.strokeStyle = '#84cbe1';
+    for (let x = tile.x + 4; x + 12 < tile.x + tile.w; x += 18) {
+      ctx.beginPath();
+      ctx.moveTo(x, tile.y + 13);
+      ctx.lineTo(x + 8, tile.y + 6);
+      ctx.lineTo(x + 12, tile.y + 6);
+      ctx.stroke();
+    }
+  }
   for (const belt of room.conveyors || []) {
     drawBox(belt, '#5d3b31', '#ffbf76');
     ctx.save();

@@ -7,7 +7,7 @@ Sizable is Blaize's browser-first 2D puzzle platformer. The core mechanic is res
 - Run the game from this directory with `node serve.mjs` and open `http://127.0.0.1:5173`. The game uses browser JavaScript modules, Canvas, HTML, and CSS with no install step.
 - Edit `rooms.mjs` for campaign layouts, `physics.mjs` for collisions and room interactions, and `game.mjs` for input, rendering, timers, level transitions, and ghosts. Audio is in `sound.mjs` and `audio/`. The update prompt is in `index.html`.
 - When adding a served file, update the asset table in `serve.mjs` and the publish step in `.github/workflows/pages.yml`. Verify the build under the GitHub Pages `/Sizable/` path as well as locally.
-- Preserve campaign numbering and the title **Sizable**. Levels 10, 20, 30, 40, 50, 60, and 70 are bonus levels. The goals for future numbered levels and variant slots are in the roadmap.
+- Preserve campaign numbering and the title **Sizable**. Levels 10, 20, 30, 40, 50, 60, 70, and 80 are bonus levels. The goals for future numbered levels and variant slots are in the roadmap.
 
 ## Preserve how the game plays
 

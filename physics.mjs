@@ -20,6 +20,7 @@ export function start(index, section = 0, level = rooms[index]) {
   return {
     index, section, level, room, hitboxes: level.effectiveHitboxes ?? level.hitboxes ?? 'legacy',
     pickups: (room.pickups || []).map(pickup => ({ ...pickup, collected: false })),
+    horizontalSpeed: 0, sliding: false,
     brokenPanels: new Set(), rocketFlight: false,
     fireballs: (room.fireballs || []).map(startMotion), portalLocked: false, rocket: false,
     boost: { speed: 0, jump: 0 }, width: room.width ?? roomWidth, opened: false, finished: false, through: null, choices: null,
@@ -37,6 +38,7 @@ function solids(state, through = state.through, includeMovable = true, shape = s
   if (shape) blocks.push(...(room.shapeGates || []).filter(gate => !shapeGateOpen(shape, gate)));
   blocks.push(...(room.phasePlatforms || []).filter(platform => phasePlatformActive(state, platform)));
   blocks.push(...(room.rocketPanels || []).filter(panel => !state.brokenPanels.has(panel)));
+  blocks.push(...(room.ice || []));
   if (room.gate && !state.opened) blocks.push(room.gate);
   if (room.cargoGate && !state.cargoOpen) blocks.push(room.cargoGate);
   if (room.exitGate && !state.exitOpen) blocks.push(room.exitGate);
@@ -363,7 +365,15 @@ export function tick(state, movement, jump, dt) {
   let blocks = solids(state, state.through, false);
   const belt = player.grounded && room.conveyors?.find(item => standingOn(player, item));
   const leavesBelt = belt && jump && fits({ ...player, y: player.y - 1 }, blocks, state.width);
-  const velocity = movement * speed * (state.boost.speed ? 1.4 : 1) + (belt && !leavesBelt ? belt.velocity : 0);
+  const onIce = player.grounded && room.ice?.some(tile => standingOn(player, tile));
+  if (player.grounded) state.sliding = Boolean(onIce);
+  const desiredSpeed = movement * speed * (state.boost.speed ? 1.4 : 1) * (state.sliding ? 1.25 : 1);
+  if (state.sliding) {
+    const acceleration = onIce ? (movement ? 470 : 155) : (movement ? 840 : 85);
+    const change = Math.max(-acceleration * dt, Math.min(acceleration * dt, desiredSpeed - state.horizontalSpeed));
+    state.horizontalSpeed += change;
+  } else state.horizontalSpeed = desiredSpeed;
+  const velocity = state.horizontalSpeed + (belt && !leavesBelt ? belt.velocity : 0);
   const horizontal = { ...player, x: Math.min(state.width - player.w, Math.max(0, player.x + velocity * dt)) };
   if (!state.through) {
     for (const block of blocks) {
@@ -374,6 +384,7 @@ export function tick(state, movement, jump, dt) {
       if (pushed) state.movable = pushed;
       else horizontal.x = velocity < 0 ? state.movable.x + state.movable.w : state.movable.x - player.w;
     }
+    if (state.sliding && Math.abs(horizontal.x - player.x - velocity * dt) > epsilon) state.horizontalSpeed = 0;
     player.x = horizontal.x;
   }
   blocks = solids(state);

@@ -1,6 +1,6 @@
 # Sizable roadmap
 
-**Editor available.** The campaign has 75 of the planned 100 numbered levels. The editor supports a local library, multi-room drafts, every existing object type, undo/redo, playtesting, and JSON import/export. Custom levels have their own records and ghosts for each saved revision.
+**Editor available.** The campaign has 80 of the planned 100 numbered levels. The editor supports a local library, multi-room drafts, every existing object type, undo/redo, playtesting, and JSON import/export. Custom levels have their own records and ghosts for each saved revision.
 
 ## 1. Finish testing the editor
 
@@ -24,7 +24,7 @@
 - **61–65 shipped.** Updrafts create vertical transfers and timed climbs.
 - **66–70 shipped.** Phase platforms combine predictable cycles with cargo crossings and the two-room Phaseworks bonus.
 - **71–75 shipped.** Rocket panels open upward routes when hit during a rocket launch.
-- **76–80.** Add time pressure where planning is already clear. Test which section and countdown lengths work on touch.
+- **76–80 shipped.** Ice retains movement on the ground and on jumps, with dedicated runways and a two-room bonus.
 - **81–99.** Layer reversible gates, cargo, vertical routes, and reset-sensitive platforms. Tighten the hardest rooms after playtesting.
 - **100.** Build the hardest solvable campaign finale. Require a complete verified clear on keyboard and a physical phone before calling it ready.
 
