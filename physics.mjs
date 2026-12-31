@@ -20,10 +20,11 @@ export function start(index, section = 0, level = rooms[index]) {
   return {
     index, section, level, room, hitboxes: level.effectiveHitboxes ?? level.hitboxes ?? 'legacy',
     pickups: (room.pickups || []).map(pickup => ({ ...pickup, collected: false })),
+    fireballs: (room.fireballs || []).map(startMotion), portalLocked: false, rocket: false,
     boost: { speed: 0, jump: 0 }, width: room.width ?? roomWidth, opened: false, finished: false, through: null, choices: null,
     lockInput: [], lockFeedback: '',
     movable: room.movable ? { ...room.movable } : null,
-    platforms: (room.platforms || []).map(platform => ({ ...platform, contact: 0, absent: 0 })),
+    platforms: (room.platforms || []).map(platform => ({ ...startMotion(platform), contact: 0, absent: 0 })),
     elapsed: 0, gateTime: 0, gatePending: false, cargoOpen: false, exitOpen: false, platePressed: false, pressing: false, flash: 0,
     player: { x: room.spawn.x - normal / 2, y: room.spawn.y - normal, w: normal, h: normal, vy: 0, grounded: true },
   };
@@ -206,6 +207,59 @@ function standingOn(player, platform) {
     player.x < platform.x + platform.w && player.x + player.w > platform.x;
 }
 
+function startMotion(object) {
+  return { ...object, fromX: object.x, fromY: object.y, motionTime: 0 };
+}
+
+function motionAt(object, time) {
+  const progress = (1 - Math.cos(time / object.period * 2 * Math.PI)) / 2;
+  return { ...object, x: object.fromX + object.travelX * progress, y: object.fromY + object.travelY * progress };
+}
+
+function advanceMovingObjects(state, dt) {
+  const { player, movable } = state;
+  for (const platform of state.platforms) {
+    if (platform.kind !== 'moving') continue;
+    const next = motionAt(platform, platform.motionTime + dt);
+    const blocks = solids(state, false, false).filter(block => block !== platform);
+    const offset = body => ({ ...body, x: body.x + next.x - platform.x, y: body.y + next.y - platform.y });
+    const passenger = standingOn(player, platform) ? offset(player) : player;
+    const cargo = movable && (standingOn(movable, platform) ? offset(movable) : movable);
+    const movingPlayer = passenger !== player;
+    const movingCargo = cargo && cargo !== movable;
+    if (!fits(next, blocks, state.width) || movingPlayer && !fits(passenger, blocks, state.width) ||
+        movingCargo && !fits(cargo, blocks, state.width) || cargo && (movingPlayer || movingCargo) && overlaps(passenger, cargo) ||
+        overlaps(next, passenger) || cargo && overlaps(next, cargo)) continue;
+    if (passenger !== player) Object.assign(player, passenger, { grounded: true, vy: 0 });
+    if (cargo && cargo !== movable) Object.assign(movable, cargo);
+    Object.assign(platform, { x: next.x, y: next.y, motionTime: platform.motionTime + dt });
+  }
+  for (const fireball of state.fireballs) Object.assign(fireball, motionAt(fireball, state.elapsed));
+}
+
+function usePortal(state) {
+  const { room, player } = state;
+  const entry = room.portals?.find(portal => overlaps(player, portal));
+  if (!entry) { state.portalLocked = false; return; }
+  if (state.portalLocked || state.through) return;
+  const exit = room.portals.find(portal => portal !== entry && portal.pair === entry.pair);
+  if (!exit) return;
+  const arrival = { ...player, x: exit.x + (exit.w - player.w) / 2, y: exit.y + exit.h - player.h };
+  if (!fits(arrival, solids(state), state.width)) return;
+  Object.assign(player, arrival, { vy: 0, grounded: false });
+  state.portalLocked = true;
+  state.flash = 0.16;
+}
+
+function touchesFireball(player, ball) {
+  const radius = ball.w / 2;
+  const x = ball.x + radius;
+  const y = ball.y + radius;
+  const edgeX = Math.max(player.x, Math.min(x, player.x + player.w));
+  const edgeY = Math.max(player.y, Math.min(y, player.y + player.h));
+  return (x - edgeX) ** 2 + (y - edgeY) ** 2 < radius ** 2;
+}
+
 function advanceLogs(state, dt) {
   const { player } = state;
   for (const log of state.platforms) {
@@ -254,7 +308,7 @@ function stepTriggers(state, dt) {
     }
   }
   for (const platform of state.platforms) {
-    if (platform.falling) continue;
+    if (platform.falling || platform.kind === 'moving') continue;
     if (platform.absent) {
       const ready = platform.absent <= dt;
       platform.absent = ready ? (overlaps(player, platform) ? dt : 0) : platform.absent - dt;
@@ -284,6 +338,7 @@ export function tick(state, movement, jump, dt) {
   for (const kind of ['speed', 'jump']) state.boost[kind] = Math.max(0, state.boost[kind] - dt);
   state.flash = Math.max(0, state.flash - dt);
   advanceLogs(state, dt);
+  advanceMovingObjects(state, dt);
   let blocks = solids(state, state.through, false);
   const horizontal = { ...player, x: Math.min(state.width - player.w, Math.max(0, player.x + movement * speed * (state.boost.speed ? 1.4 : 1) * dt)) };
   if (!state.through) {
@@ -298,7 +353,10 @@ export function tick(state, movement, jump, dt) {
     player.x = horizontal.x;
   }
   blocks = solids(state);
-  if (jump && player.grounded && !state.through) player.vy = -jumpSpeed * (state.boost.jump ? 1.3 : 1);
+  if (jump && player.grounded && !state.through) {
+    player.vy = -jumpSpeed * (state.rocket ? 2.35 : state.boost.jump ? 1.3 : 1);
+    state.rocket = false;
+  }
   if (!state.through) {
     const lowGravity = gravityZones(room).some(zone => overlaps(player, zone));
     player.vy += (lowGravity ? gravity * 0.23 : gravity) * dt;
@@ -341,16 +399,20 @@ export function tick(state, movement, jump, dt) {
     }
     block.y = falling.y;
   }
+  usePortal(state);
   updateFloorButton(state);
   stepTriggers(state, dt);
   const hitHazard = (type, box) => overlaps(player, box) &&
     (state.hitboxes === 'legacy' || touchesHazard(type, box, player));
-  if (room.spikes?.some(spike => hitHazard('spikes', spike)) ||
+  if (room.lava?.some(lava => overlaps(player, lava)) ||
+      state.fireballs.some(ball => state.hitboxes === 'legacy' ? overlaps(player, ball) : touchesFireball(player, ball)) ||
+      room.spikes?.some(spike => hitHazard('spikes', spike)) ||
       room.burner && burnerActive(state) && hitHazard('burner', room.burner)) return 'hazard';
   for (const pickup of state.pickups) {
     if (!pickup.collected && overlaps(player, pickup)) {
       pickup.collected = true;
-      state.boost[pickup.kind] = Math.max(state.boost[pickup.kind], pickup.duration);
+      if (pickup.kind === 'rocket') state.rocket = true;
+      else state.boost[pickup.kind] = Math.max(state.boost[pickup.kind], pickup.duration);
     }
   }
   if (player.y > roomHeight) return 'fall';

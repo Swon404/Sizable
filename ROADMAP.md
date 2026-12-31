@@ -1,6 +1,6 @@
 # Sizable roadmap
 
-**Editor available.** The campaign has 33 of the planned 100 numbered levels. The editor supports a local library, multi-room drafts, every existing object type, undo/redo, playtesting, and JSON import/export. Custom levels have their own records and ghosts for each saved revision.
+**Editor available.** The campaign has 40 of the planned 100 numbered levels. The editor supports a local library, multi-room drafts, every existing object type, undo/redo, playtesting, and JSON import/export. Custom levels have their own records and ghosts for each saved revision.
 
 ## 1. Finish testing the editor
 
@@ -16,7 +16,7 @@
 ## 3. Playtest and extend the campaign
 
 - **Now.** Play through Levels 21–30 on a physical iPhone in Safari and from the home screen. Check landscape sizing, resize holds, tap-to-jump, audio, update prompts, and timed-gate margins. Reproduce any reported issues on desktop preview or keyboard controls as applicable.
-- **34–40.** Build the next batch with the editor. Give each level a new route decision, such as parking cargo before committing to a one-way drop, switching routes from opposite sides, or scouting a return before triggering a timer.
+- **34–40 shipped.** Maze routes build into required boost chains, reusable editor objects, and the three-room Maze Vault bonus.
 - **41–60.** Combine route changes across more than one section. Give players readable clues about where a switch’s effect can be used.
 - **61–80.** Add time pressure where planning is already clear. Test which section and countdown lengths work on touch.
 - **81–99.** Layer reversible gates, cargo, vertical routes, and reset-sensitive platforms. Tighten the hardest rooms after playtesting.

@@ -1248,7 +1248,7 @@ function drawHitboxOverlay(room) {
   ctx.save();
   ctx.strokeStyle = '#87e5ff';
   ctx.lineWidth = 1.2;
-  const triggers = [room.flag, room.plate, room.timed, room.button, ...state.pickups.filter(item => !item.collected),
+  const triggers = [room.flag, room.plate, room.timed, room.button, ...(room.portals || []), ...(room.lava || []), ...state.pickups.filter(item => !item.collected),
     ...gravityZones(room)];
   for (const box of [state.player, ...collisionBoxes(state), ...triggers]) {
     if (box) ctx.strokeRect(box.x, box.y, box.w, box.h);
@@ -1256,6 +1256,16 @@ function drawHitboxOverlay(room) {
   const mode = hitboxOverlay.value === 'compare' ? 'compare' : state.hitboxes;
   for (const spikes of room.spikes || []) drawHazardBounds(ctx, 'spikes', spikes, mode);
   if (room.burner && (burnerActive(state) || mode === 'compare')) drawHazardBounds(ctx, 'burner', room.burner, mode);
+  for (const ball of state.fireballs) {
+    ctx.strokeStyle = '#ff82b3';
+    ctx.setLineDash([4, 3]);
+    if (mode !== 'forgiving') ctx.strokeRect(ball.x, ball.y, ball.w, ball.h);
+    ctx.setLineDash([]);
+    ctx.strokeStyle = '#88ff9e';
+    ctx.beginPath();
+    ctx.arc(ball.x + ball.w / 2, ball.y + ball.h / 2, ball.w / 2, 0, Math.PI * 2);
+    if (mode !== 'legacy') ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -1310,12 +1320,37 @@ function drawRoomObjects(room) {
     ctx.restore();
   }
   room.stone.forEach(drawStone);
+  for (const lava of room.lava || []) {
+    drawBox(lava, '#b63719', '#ff8f36', palette.glow);
+    drawBox({ ...lava, h: 3 }, '#ffbc64');
+  }
+  for (const portal of room.portals || []) {
+    const color = ['#a783ff', '#56e8ff', '#ffd36e', '#ff86c6'][(portal.pair - 1) % 4];
+    drawBox(portal, palette.shade, color, palette.glow);
+    ctx.fillStyle = color;
+    ctx.font = 'bold 14px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(portal.pair, portal.x + portal.w / 2, portal.y + portal.h / 2 + 5);
+  }
+  for (const ball of state.fireballs) {
+    ctx.save();
+    ctx.fillStyle = '#ff8f36';
+    ctx.shadowColor = '#ff5436';
+    ctx.shadowBlur = palette.glow;
+    ctx.beginPath();
+    ctx.arc(ball.x + ball.w / 2, ball.y + ball.h / 2, ball.w / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   for (const spike of room.spikes || []) drawSpikes(spike);
   for (const platform of state.platforms) {
     if (platform.absent || platform.y >= roomHeight) continue;
     ctx.save();
     if (platform.contact) ctx.globalAlpha = 0.55 + 0.45 * Math.abs(Math.cos(platform.contact * 25));
-    if (platform.kind === 'sand') {
+    if (platform.kind === 'moving') {
+      drawBox(platform, '#31557b', '#8dddff', palette.glow);
+      drawCellSeams(platform, 0.28);
+    } else if (platform.kind === 'sand') {
       drawBox(platform, '#9b672f', '#c29158');
       for (let dot = 0; dot < 3; dot++) {
         drawBox({ x: platform.x + 3 + dot * 5, y: platform.y + 4 + (dot * 7) % 10, w: 2, h: 2 }, palette.special);
@@ -1347,12 +1382,12 @@ function drawRoomObjects(room) {
   }
   for (const pickup of state.pickups) {
     if (pickup.collected) continue;
-    const color = pickup.kind === 'speed' ? palette.player : palette.flag;
+    const color = pickup.kind === 'rocket' ? palette.special : pickup.kind === 'speed' ? palette.player : palette.flag;
     drawBox(pickup, palette.shade, color, palette.glow);
     ctx.fillStyle = color;
     ctx.font = 'bold 16px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText(pickup.kind === 'speed' ? '>>' : '^', pickup.x + pickup.w / 2, pickup.y + pickup.h - 3);
+    ctx.fillText(pickup.kind === 'rocket' ? 'R' : pickup.kind === 'speed' ? '>>' : '^', pickup.x + pickup.w / 2, pickup.y + pickup.h - 3);
   }
   if (room.burner) {
     const { x, y, w, h } = room.burner;
@@ -1480,7 +1515,7 @@ function draw(now) {
   ctx.fill();
   if (state.choices?.[preview]) drawGhost(state.choices[preview]);
   drawRaceGhost(now);
-  drawBox(player, palette.player, palette.playerEdge, palette.glow);
+  drawBox(player, palette.player, state.rocket ? palette.special : palette.playerEdge, palette.glow);
   const clue = room.circuit?.clues.find(({ x, y }) => Math.abs(player.x + player.w / 2 - x) <= 42 &&
     (y === undefined || Math.abs(player.y + player.h - y - 27) <= 54));
   const message = !state.finished && !state.choices ? clue?.text ?? '' : '';
@@ -1533,9 +1568,11 @@ function frame(now) {
     const wasPressing = state.pressing;
     const speedBefore = state.boost.speed;
     const jumpBefore = state.boost.jump;
+    const rocketBefore = state.rocket;
     const outcome = tick(state, Number(right) - Number(left), jump, 1 / 120);
     if (state.boost.speed > speedBefore) report('Speed boost');
     if (state.boost.jump > jumpBefore) report('Jump boost');
+    if (state.rocket && !rocketBefore) report('Rocket ready');
     if (gateWasOpen !== state.opened) playCue(!state.opened && (state.room.timed || state.room.gateDuration || state.room.plate) ? 'close' : 'switch');
     if (state.room.exitGate && !state.opened && state.pressing && !wasPressing) report('Switch has no power.');
     if (exitWasOpen !== state.exitOpen) playCue(state.exitOpen ? 'switch' : 'close');

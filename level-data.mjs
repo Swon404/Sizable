@@ -13,6 +13,11 @@ export const objects = {
   special: { label: 'Resize-through block', group: 'Terrain', color: '#ffc155', size: [2, 2], marker: '▨' },
   lowGravity: { label: 'Low gravity', group: 'Terrain', color: '#aa8dff', size: [8, 8], marker: '↓' },
   spikes: { label: 'Spikes', group: 'Hazards', color: '#ff4267', size: [2, 1], marker: '▲' },
+  lava: { label: 'Lava', group: 'Hazards', color: '#ff733e', size: [4, 1], marker: '~' },
+  fireball: { label: 'Fireball', group: 'Hazards', color: '#ff974e', size: [1, 1], marker: '*', fixed: true, travelX: 4, travelY: 0, period: 3 },
+  moving: { label: 'Moving platform', group: 'Terrain', color: '#5fbdff', size: [4, 1], marker: '↔', travelX: 4, travelY: 0, period: 3 },
+  portal: { label: 'Portal', group: 'Terrain', color: '#c298ff', size: [2, 2], fixed: true, pair: 1 },
+  rocketPickup: { label: 'Rocket', group: 'Pickups', color: '#ffe078', size: [1, 1], marker: 'R', fixed: true },
   burner: { label: 'Burner', group: 'Hazards', color: '#ff9269', size: [3, 3], marker: '♨' },
   speedPickup: { label: 'Speed boost', group: 'Pickups', color: '#25e7f1', size: [1, 1], marker: '»', fixed: true, duration: 4 },
   jumpPickup: { label: 'Jump boost', group: 'Pickups', color: '#87f986', size: [1, 1], marker: '↑', fixed: true, duration: 4 },
@@ -37,7 +42,7 @@ export const objects = {
 export function makeObject(type, x, y, w = objects[type].size[0], h = objects[type].size[1]) {
   const spec = objects[type];
   const result = { type, x, y, w, h };
-  for (const field of ['delay', 'recovery', 'duration', 'text']) {
+  for (const field of ['delay', 'recovery', 'duration', 'text', 'travelX', 'travelY', 'period', 'pair']) {
     if (spec[field] !== undefined) result[field] = spec[field];
   }
   return result;
@@ -84,6 +89,15 @@ export function readLevel(value) {
           requireValid(seconds(item[field], 0.05, 120), label + ' has an invalid timer.');
           result[field] = item[field];
         }
+        if (spec.period !== undefined) {
+          requireValid(inRange(item.travelX, -120, 120) && inRange(item.travelY, -rows, rows) &&
+            seconds(item.period, 0.75, 60), label + ' has invalid movement settings.');
+          Object.assign(result, { travelX: item.travelX, travelY: item.travelY, period: item.period });
+        }
+        if (item.type === 'portal') {
+          requireValid(inRange(item.pair, 1, 24), label + ' has an invalid portal pair number.');
+          result.pair = item.pair;
+        }
         if (item.type === 'circuitSwitch') {
           requireValid(inRange(item.order, 1, circuitSymbols.length), label + ' has an invalid circuit order.');
           requireValid(inRange(item.symbol, 0, circuitSymbols.length - 1), label + ' has an invalid circuit symbol.');
@@ -114,16 +128,31 @@ function playableRoom(room) {
   const spawn = one('spawn');
   const flag = one('flag');
   fail(spawn && flag, 'Place a start and a finish.');
+  const moving = of('moving');
+  const fireballs = of('fireball');
+  const portals = of('portal');
+  const motion = item => ({ ...rect(item), travelX: item.travelX * cell, travelY: item.travelY * cell, period: item.period });
   const roomData = { name: room.name, width: room.columns * cell, instruction: room.hint,
     spawn: { x: (spawn.x + spawn.w / 2) * cell, y: (spawn.y + spawn.h) * cell }, flag: rect(flag),
-    stone: of('stone').map(rect), spikes: of('spikes').map(rect),
+    stone: of('stone').map(rect), spikes: of('spikes').map(rect), lava: of('lava').map(rect),
+    fireballs: fireballs.map(motion), portals: portals.map(item => ({ ...rect(item), pair: item.pair })),
     redPlatforms: of('redPlatform').map(rect), lowGravity: of('lowGravity').map(rect),
-    pickups: ['speedPickup', 'jumpPickup'].flatMap(type => of(type).map(item => ({
-      ...rect(item), kind: type === 'speedPickup' ? 'speed' : 'jump', duration: item.duration,
+    pickups: ['speed', 'jump', 'rocket'].flatMap(kind => of(kind + 'Pickup').map(item => ({
+      ...rect(item), kind, duration: item.duration,
     }))),
     speedGates: of('speedGate').map(rect),
-    platforms: of('log').map(item => ({ ...rect(item), kind: 'log', delay: item.delay })),
+    platforms: [...of('log').map(item => ({ ...rect(item), kind: 'log', delay: item.delay })),
+      ...moving.map(item => ({ ...motion(item), kind: 'moving' }))],
   };
+  for (const item of [...moving, ...fireballs]) {
+    const x = item.x + item.travelX;
+    const y = item.y + item.travelY;
+    fail(inRange(x, 0, room.columns - item.w) && inRange(y, 0, rows - item.h), 'A moving object ends outside the room.');
+    fail(Math.hypot(item.travelX, item.travelY) * cell * Math.PI / item.period <= 520, 'Increase the cycle time for this travel distance.');
+  }
+  for (const number of new Set(portals.map(item => item.pair))) {
+    fail(portals.filter(item => item.pair === number).length === 2, 'Portal pair ' + number + ' needs two endpoints.');
+  }
   for (const type of ['special', 'burner', 'movable', 'plate', 'cargoGate', 'toggle', 'exitGate']) {
     const item = one(type);
     if (item) roomData[type] = rect(item);

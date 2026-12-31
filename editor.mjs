@@ -271,6 +271,13 @@ export function createEditor(root, play, close) {
       if (!(key in item)) continue;
       panel.append(inspectorInput(label, item[key], value => { item[key] = value; }, { type: 'number', min: 0.05, max: 120, step: 'any' }));
     }
+    if (spec.period !== undefined) {
+      for (const [key, title, min, max, step] of [['travelX', 'Travel columns', -120, 120, 1],
+        ['travelY', 'Travel rows', -rows, rows, 1], ['period', 'Cycle seconds', 0.75, 60, 'any']]) {
+        panel.append(inspectorInput(title, item[key], value => { item[key] = value; }, { type: 'number', min, max, step }));
+      }
+    }
+    if (item.type === 'portal') panel.append(inspectorInput('Pair number', item.pair, value => { item.pair = value; }, { type: 'number', min: 1, max: 24 }));
     if (item.type === 'circuitSwitch') {
       panel.append(inspectorInput('Sequence position', item.order, value => { item.order = value; }, { type: 'number', min: 1, max: circuitSymbols.length }));
       const label = document.createElement('label');
@@ -313,7 +320,15 @@ export function createEditor(root, play, close) {
     ctx.strokeStyle = active ? '#fff' : spec.color;
     ctx.lineWidth = active ? 2.5 : 1;
     ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-    const marker = item.type === 'circuitSwitch' ? circuitSymbols[item.symbol] : spec.marker;
+    if (active && spec.period !== undefined) {
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(x + w / 2, y + h / 2);
+      ctx.lineTo(x + w / 2 + item.travelX * cell, y + h / 2 + item.travelY * cell);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const marker = item.type === 'circuitSwitch' ? circuitSymbols[item.symbol] : item.type === 'portal' ? item.pair : spec.marker;
     if (!marker) return;
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 15px system-ui';
