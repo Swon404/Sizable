@@ -1355,6 +1355,21 @@ function drawKey(key) {
   drawKeyChannel(key, key.y - 2);
 }
 
+const flameOutline = new Path2D(
+  'M 1 100 C -2 78 15 63 23 48 C 29 35 31 27 28 21 C 46 33 36 51 47 54 ' +
+  'C 58 54 50 36 60 25 C 68 16 73 9 72 1 C 86 12 78 31 82 43 ' +
+  'C 85 50 91 42 92 36 C 98 51 87 60 94 74 C 99 86 100 93 99 100 Z'
+);
+const flameMiddle = new Path2D(
+  'M 12 100 C 15 88 27 79 30 63 C 43 71 36 87 45 83 C 54 80 50 68 56 58 ' +
+  'C 64 46 68 36 66 28 C 79 42 67 61 73 71 C 79 78 80 63 83 59 ' +
+  'C 83 77 95 82 91 100 Z'
+);
+const flameCore = new Path2D(
+  'M 30 100 C 31 92 43 90 49 82 C 55 74 58 68 57 62 C 67 69 60 84 65 89 ' +
+  'C 70 94 73 84 73 79 C 83 88 83 94 81 100 Z'
+);
+
 function drawBurner(burner) {
   const { x, y, w, h } = burner;
   const active = burnerActive(state);
@@ -1364,14 +1379,19 @@ function drawBurner(burner) {
     ctx.beginPath();
     tracePolygon(ctx, hazardOutline('burner', burner));
     ctx.clip();
-    const flicker = Math.sin(heat * 43) * 0.04;
-    const flame = ctx.createLinearGradient(x, y, x, y + h);
-    flame.addColorStop(0, '#ff672e');
-    flame.addColorStop(0.44 + flicker, '#ff9b36');
-    flame.addColorStop(0.83, heat < 0.095 ? '#ffffff' : '#ffe69c');
-    flame.addColorStop(1, '#fff4bf');
-    ctx.fillStyle = flame;
+    ctx.fillStyle = '#ed551e55';
     ctx.fillRect(x, y, w, h);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(w / 100, (h - 5) / 100);
+    ctx.fillStyle = '#ff791a';
+    ctx.fill(flameOutline);
+    ctx.fillStyle = '#ffc439';
+    ctx.fill(flameMiddle);
+    ctx.fillStyle = heat < 0.095 ? '#fffde8' : '#fff196';
+    ctx.globalAlpha = 0.93 + Math.sin(heat * 26) * 0.07;
+    ctx.fill(flameCore);
+    ctx.restore();
     ctx.fillStyle = '#fff5be';
     for (let i = 0; i < 6; i++) {
       const rise = (heat * (1.35 + i * 0.15) + i / 6) % 1;
