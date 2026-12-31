@@ -14,12 +14,14 @@ export const objects = {
   updraft: { label: 'Updraft', group: 'Terrain', color: '#83def9', size: [3, 10], marker: '⇈', lift: 1600 },
   lowGravity: { label: 'Low gravity', group: 'Terrain', color: '#aa8dff', size: [8, 8], marker: '↓' },
   gravityPad: { label: 'Gravity flip switch', group: 'Switches', color: '#cdb8ff', size: [2, 1], marker: 'G', singleRow: true },
+  quadSpike: { label: 'Four-way spikes', group: 'Hazards', color: '#ff6b84', size: [1, 1], marker: '+', fixed: true },
   ceilingSpikes: { label: 'Ceiling spikes', group: 'Hazards', color: '#ff4267', size: [2, 1], marker: 'v', singleRow: true },
   spikes: { label: 'Spikes', group: 'Hazards', color: '#ff4267', size: [2, 1], marker: '▲' },
   lava: { label: 'Lava', group: 'Hazards', color: '#ff733e', size: [4, 1], marker: '~' },
   fireball: { label: 'Fireball', group: 'Hazards', color: '#ff974e', size: [1, 1], marker: '*', fixed: true, travelX: 4, travelY: 0, period: 3 },
   oneWay: { label: 'One-way platform', group: 'Terrain', color: '#9bf0d1', size: [3, 1], marker: '↑', singleRow: true },
   phasePlatform: { label: 'Phase platform', group: 'Terrain', color: '#76efbc', size: [4, 1], marker: '◌', singleRow: true, solidFor: 1.4, awayFor: 1, offset: 0 },
+  honey: { label: 'Honey zone', group: 'Terrain', color: '#e9a945', size: [5, 3], marker: '~' },
   mirror: { label: 'Mirror zone', group: 'Terrain', color: '#db9def', size: [6, 5], marker: 'M' },
   key: { label: 'Route key', group: 'Pickups', color: '#ffe27b', size: [1, 1], marker: 'K', fixed: true, channel: 1 },
   keyGate: { label: 'Key gate', group: 'Gates', color: '#ffe27b', size: [2, 8], marker: 'K', channel: 1 },
@@ -49,6 +51,7 @@ export const objects = {
   redPlatform: { label: 'Red platform', group: 'Gates', color: '#ff5374', size: [4, 1], marker: 'R' },
   blue: { label: 'Blue gate or platform', group: 'Gates', color: '#669aff', size: [2, 8], marker: 'B' },
   shapeGate: { label: 'Shape gate', group: 'Gates', color: '#d5a3ff', size: [2, 8], marker: '▣', axis: 'w', sizeCells: 3 },
+  jumpGate: { label: 'Jump boost gate', group: 'Gates', color: '#89f7a1', size: [2, 8], marker: '^' },
   speedGate: { label: 'Speed gate', group: 'Gates', color: '#25e7f1', size: [2, 8], marker: '»' },
   exitGate: { label: 'Timed exit gate', group: 'Gates', color: '#ffc96e', size: [2, 8], marker: 'T' },
 };
@@ -90,7 +93,7 @@ export function readLevel(value) {
         typeof room.hint === 'string' && room.hint.length <= 180 && inRange(room.columns, 18, 120) &&
         seconds(room.gateDuration, 0, 120) && Array.isArray(room.objects) && room.objects.length <= 500,
         label + ' has invalid settings.');
-      const items = room.objects.filter(item => item?.type !== 'honey').map(item => {
+      const items = room.objects.map(item => {
         const spec = item && Object.hasOwn(objects, item.type) && objects[item.type];
         requireValid(spec && inRange(item.x, 0, room.columns - 1) && inRange(item.y, 0, rows - 1) &&
           inRange(item.w, 1, room.columns - item.x) && inRange(item.h, 1, rows - item.y) &&
@@ -183,12 +186,13 @@ function playableRoom(room) {
     ceilingSpikes: of('ceilingSpikes').map(rect), gravityPads: of('gravityPad').map(rect),
     mirrors: of('mirror').map(rect),
     slime: of('slime').map(rect),
-    ice: of('ice').map(rect),
+    ice: of('ice').map(rect), honey: of('honey').map(rect), quadSpikes: of('quadSpike').map(rect),
     keys: of('key').map(item => ({ ...rect(item), channel: item.channel })),
     keyGates: of('keyGate').map(item => ({ ...rect(item), channel: item.channel })),
     phasePlatforms: of('phasePlatform').map(({ solidFor, awayFor, offset, ...item }) => ({ ...rect(item), solidFor, awayFor, offset })),
     updrafts: of('updraft').map(item => ({ ...rect(item), lift: item.lift })),
     shapeGates: of('shapeGate').map(item => ({ ...rect(item), axis: item.axis, size: item.sizeCells * cell })),
+    jumpGates: of('jumpGate').map(rect),
     speedGates: of('speedGate').map(rect),
     conveyors: of('conveyor').map(item => ({ ...rect(item), velocity: item.velocity })),
     oneWays: of('oneWay').map(rect),
@@ -232,6 +236,7 @@ function playableRoom(room) {
   for (const gate of roomData.keyGates) fail(roomData.keys.some(key => key.channel === gate.channel), 'Each key gate needs a route key on its channel.');
   for (const key of roomData.keys) fail(roomData.keyGates.some(gate => gate.channel === key.channel), 'Each route key needs a gate on its channel.');
   fail(!roomData.rocketPanels.length || of('rocketPickup').length, 'A rocket panel needs a rocket pickup in this room.');
+  fail(!roomData.jumpGates.length || of('jumpPickup').length, 'A jump gate needs a jump boost in this room.');
   fail(!roomData.speedGates.length || of('speedPickup').length, 'A speed gate needs a speed boost in this room.');
   const switches = of('circuitSwitch').sort((a, b) => a.order - b.order);
   const clues = of('clue');

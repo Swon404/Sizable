@@ -1,4 +1,4 @@
-import { blueBlocks, burnerActive, choose, collisionBoxes, gravityZones, keyGateOpen, phasePlatformActive, phaseProgress, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
+import { blueBlocks, burnerActive, choose, collisionBoxes, gravityZones, jumpGateOpen, keyGateOpen, phasePlatformActive, phaseProgress, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
 import { hazardOutline, hitboxNames } from './hitboxes.mjs';
@@ -1260,6 +1260,7 @@ function drawHitboxOverlay(room) {
   }
   const mode = hitboxOverlay.value === 'compare' ? 'compare' : state.hitboxes;
   for (const spikes of room.spikes || []) drawHazardBounds(ctx, 'spikes', spikes, mode);
+  for (const spikes of room.quadSpikes || []) drawHazardBounds(ctx, 'quadSpikes', spikes, mode);
   for (const spikes of room.ceilingSpikes || []) drawHazardBounds(ctx, 'ceilingSpikes', spikes, mode);
   if (room.burner && (burnerActive(state) || mode === 'compare')) drawHazardBounds(ctx, 'burner', room.burner, mode);
   for (const ball of state.fireballs) {
@@ -1446,6 +1447,16 @@ function drawRoomObjects(room) {
     }
     ctx.restore();
   }
+  for (const zone of room.honey || []) {
+    ctx.save();
+    ctx.globalAlpha = 0.46;
+    drawBox(zone, '#946118', '#ffd272');
+    ctx.fillStyle = '#ffd272';
+    for (let x = zone.x + 5; x < zone.x + zone.w - 4; x += cell) {
+      for (let y = zone.y + 5; y < zone.y + zone.h - 4; y += cell) ctx.fillRect(x, y, 4, 4);
+    }
+    ctx.restore();
+  }
   room.stone.forEach(drawStone);
   for (const panel of room.rocketPanels || []) {
     if (state.brokenPanels.has(panel)) {
@@ -1593,6 +1604,14 @@ function drawRoomObjects(room) {
     ctx.restore();
   }
   for (const spike of room.spikes || []) drawSpikes(spike);
+  for (const spike of room.quadSpikes || []) {
+    ctx.fillStyle = palette.red;
+    for (const triangle of hazardOutline('quadSpikes', spike)) {
+      ctx.beginPath();
+      tracePolygon(ctx, triangle);
+      ctx.fill();
+    }
+  }
   for (const spike of room.ceilingSpikes || []) {
     ctx.save();
     ctx.translate(0, spike.y * 2 + spike.h);
@@ -1814,6 +1833,21 @@ function draw(now) {
       drawBox({ x: gate.x + gate.w / 2 - 16, y: y - 8, w: 32, h: 16 }, '#281a41', '#ddb6ff');
       ctx.fillStyle = '#f5e6ff';
       ctx.fillText(label, gate.x + gate.w / 2, y + 4);
+    }
+    ctx.restore();
+  }
+  for (const gate of room.jumpGates || []) {
+    drawGate(gate, !jumpGateOpen(state, gate), '#89f7a1');
+    ctx.save();
+    ctx.strokeStyle = '#183e32';
+    ctx.lineWidth = 2;
+    const x = gate.x + gate.w / 2;
+    for (let y = gate.y + 12; y < gate.y + gate.h - 5; y += 36) {
+      ctx.beginPath();
+      ctx.moveTo(x - 4, y + 3);
+      ctx.lineTo(x, y - 3);
+      ctx.lineTo(x + 4, y + 3);
+      ctx.stroke();
     }
     ctx.restore();
   }

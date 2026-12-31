@@ -8,6 +8,16 @@ export function hazardOutline(type, box) {
     return [[x, y + h - 5], [x + w * .4, y + h * .24], [x + w * .51, y + h * .47],
       [x + w * .72, y], [x + w, y + h - 5]];
   }
+  if (type === 'quadSpikes') {
+    const mx = x + w / 2;
+    const my = y + h / 2;
+    return [
+      [[x + w * 0.25, my], [mx, y], [x + w * 0.75, my]],
+      [[x + w * 0.25, my], [mx, y + h], [x + w * 0.75, my]],
+      [[mx, y + h * 0.25], [x, my], [mx, y + h * 0.75]],
+      [[mx, y + h * 0.25], [x + w, my], [mx, y + h * 0.75]],
+    ];
+  }
   const teeth = Math.ceil(w / cell);
   return Array.from({ length: teeth }, (_, index) => {
     const left = x + index * w / teeth;
@@ -33,7 +43,7 @@ function intersects(rect, polygon) {
 }
 
 export function touchesHazard(type, box, player) {
-  if (type === 'spikes' || type === 'ceilingSpikes') return hazardOutline(type, box).some(polygon => intersects(player, polygon));
+  if (type === 'spikes' || type === 'ceilingSpikes' || type === 'quadSpikes') return hazardOutline(type, box).some(polygon => intersects(player, polygon));
   const outline = hazardOutline(type, box);
   return outline.slice(0, -1).some((point, index) => {
     const next = outline[index + 1];

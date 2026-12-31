@@ -48,6 +48,7 @@ function solids(state, through = state.through, includeMovable = true, shape = s
   if (room.exitGate && !state.exitOpen) blocks.push(room.exitGate);
   if (!state.opened) blocks.push(...room.redPlatforms || []);
   for (const gate of room.speedGates || []) if (!speedGateOpen(state, gate)) blocks.push(gate);
+  for (const gate of room.jumpGates || []) if (!jumpGateOpen(state, gate)) blocks.push(gate);
   if (room.special && !through) blocks.push(room.special);
   if (room.button && !room.special && room.buttonSide !== 'floor') blocks.push(room.button);
   if (room.toggle) blocks.push(room.toggle);
@@ -79,6 +80,10 @@ export function phaseProgress(state, platform) {
 export function phasePlatformActive(state, platform) {
   return phaseProgress(state, platform) < platform.solidFor && !overlaps(state.player, platform) &&
     !(state.movable && overlaps(state.movable, platform));
+}
+
+export function jumpGateOpen(state, gate) {
+  return state.boost.jump > 0 || overlaps(state.player, gate);
 }
 
 export function speedGateOpen(state, gate) {
@@ -391,7 +396,8 @@ export function tick(state, movement, jump, dt) {
   if (state.mirrorHold) movement = 0;
   else if (mirrored) movement = -movement;
   const desiredSpeed = movement * speed * (state.boost.speed ? 1.4 : 1) * (state.sliding ? 1.25 : 1);
-  if (state.sliding) {
+  if (room.honey?.some(zone => overlaps(player, zone))) state.horizontalSpeed = desiredSpeed * 0.36;
+  else if (state.sliding) {
     const acceleration = onIce ? (movement ? 470 : 155) : (movement ? 840 : 85);
     const change = Math.max(-acceleration * dt, Math.min(acceleration * dt, desiredSpeed - state.horizontalSpeed));
     state.horizontalSpeed += change;
@@ -500,6 +506,7 @@ export function tick(state, movement, jump, dt) {
   if (room.lava?.some(lava => overlaps(player, lava)) ||
       state.fireballs.some(ball => state.hitboxes === 'legacy' ? overlaps(player, ball) : touchesFireball(player, ball)) ||
       room.spikes?.some(spike => hitHazard('spikes', spike)) ||
+      room.quadSpikes?.some(spike => hitHazard('quadSpikes', spike)) ||
       room.ceilingSpikes?.some(spike => hitHazard('ceilingSpikes', spike)) ||
       room.burner && burnerActive(state) && hitHazard('burner', room.burner)) return 'hazard';
   for (const key of state.keys) {
