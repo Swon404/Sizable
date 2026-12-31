@@ -451,18 +451,44 @@ export function createEditor(root, play, close) {
     }
   }
 
+  for (const type of ['contextmenu', 'selectstart', 'dragstart']) {
+    root.addEventListener(type, event => {
+      if (!event.target.closest('input, textarea, select')) event.preventDefault();
+    });
+  }
+
+  function beginPan(gesture, x, y) {
+    const board = canvas.parentElement;
+    Object.assign(gesture, { pan: true, x, y, left: board.scrollLeft, top: board.scrollTop });
+  }
+
   canvas.addEventListener('pointerdown', event => {
     if (event.button !== 0 || drag) return;
     if (tool === 'pan' && event.pointerType !== 'mouse') return;
     event.preventDefault();
     if (tool === 'pan') {
-      const board = canvas.parentElement;
-      drag = { id: event.pointerId, pan: true, x: event.clientX, y: event.clientY, left: board.scrollLeft, top: board.scrollTop };
+      drag = { id: event.pointerId };
+      beginPan(drag, event.clientX, event.clientY);
       canvas.setPointerCapture(event.pointerId);
       return;
     }
     const point = location(event);
     drag = { id: event.pointerId, start: point, before: snapshot(), changed: false };
+    const board = canvas.parentElement;
+    if (board.scrollWidth > board.clientWidth || board.scrollHeight > board.clientHeight) {
+      const gesture = drag;
+      const { clientX: x, clientY: y } = event;
+      gesture.holdOrigin = { x, y };
+      gesture.holdTimer = setTimeout(() => {
+        if (drag !== gesture) return;
+        current.level = gesture.before.level;
+        selected = gesture.before.selected;
+        gesture.placement = null;
+        beginPan(gesture, x, y);
+        renderInspector();
+        draw();
+      }, 350);
+    }
     canvas.setPointerCapture(event.pointerId);
     if (tool === 'select') {
       selected = hit(point);
@@ -481,6 +507,10 @@ export function createEditor(root, play, close) {
       canvas.parentElement.scrollTop = drag.top + drag.y - event.clientY;
       return;
     }
+    if (drag.holdOrigin && Math.hypot(event.clientX - drag.holdOrigin.x, event.clientY - drag.holdOrigin.y) > 8) {
+      clearTimeout(drag.holdTimer);
+      drag.holdOrigin = null;
+    }
     const point = location(event);
     if (tool === 'select' && drag.original) {
       const item = room().objects[selected];
@@ -495,6 +525,7 @@ export function createEditor(root, play, close) {
   function endGesture(event, cancelled) {
     if (event.pointerId !== drag?.id) return;
     const finished = drag;
+    clearTimeout(finished.holdTimer);
     drag = null;
     if (finished.pan) return;
     if (cancelled) {

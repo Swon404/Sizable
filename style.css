@@ -187,6 +187,8 @@ main[hidden], #level-editor[hidden] { display: none; }
   overflow: auto; max-height: 69dvh; border: 1px solid var(--edge);
   border-radius: 6px; background: #10172a; overscroll-behavior: contain;
 }
+#level-editor, #level-editor * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+#level-editor input, #level-editor textarea { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
 .editor-board canvas { min-width: 0; max-width: none; cursor: crosshair; touch-action: none; height: auto; }
 .editor-inspector label { display: grid; gap: 3px; margin-bottom: 7px; font-size: 12px; }
 .editor-inspector input, .editor-inspector select {
