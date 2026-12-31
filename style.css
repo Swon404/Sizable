@@ -10,7 +10,7 @@ header { padding-bottom: 12px; }
 h1 { margin: 0 8px 0 0; letter-spacing: -.05em; font-size: clamp(27px, 5vw, 45px); }
 h1::before { content: '▦'; color: var(--accent); margin-right: .25em; }
 #settings-toggle { margin-left: auto; }
-#restart-level { display: none; }
+#restart-level { white-space: nowrap; }
 .time-panel { display: flex; gap: 12px; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .time-panel span span, #finish-time { font-variant-numeric: tabular-nums; color: var(--text); }
 #ghost-target, #race-result { color: var(--accent); }
@@ -109,7 +109,6 @@ main[data-preview] {
 [data-landscape] #reset-size { min-height: 44px; max-width: 54px; padding: 2px 4px; font-size: 12px; }
 [data-landscape] header { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px 8px; padding-bottom: 5px; }
 [data-landscape] h1 { font-size: 23px; }
-[data-landscape] #restart-level { display: inline-block; white-space: nowrap; }
 [data-landscape] #settings-toggle { margin-left: clamp(4px, 3vw, 70px); }
 [data-landscape] #level, [data-landscape] #settings-toggle, [data-landscape] #restart-level { min-height: 32px; padding: 3px 6px; }
 [data-landscape] .time-panel { gap: 0 8px; max-width: min(29vw, 255px); flex-wrap: wrap; font-size: 12px; }
