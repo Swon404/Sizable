@@ -808,16 +808,14 @@ runMenu.addEventListener('click', () => {
     if (window.confirm('End this campaign run?')) exitRun();
     return;
   }
-  runSetup.hidden = !runSetup.hidden;
-  runMenu.setAttribute('aria-expanded', String(!runSetup.hidden));
-  if (!runSetup.hidden) {
-    refreshDraftEntries();
-    renderPlaylist();
-    updateRunSetup();
-    void loadPublicLevels().then(() => {
-      if (!runSetup.hidden) { renderPlaylist(); updateRunSetup(); }
-    }).catch(() => {});
-  }
+  openSettings(true);
+  refreshDraftEntries();
+  renderPlaylist();
+  updateRunSetup();
+  runMode.focus({ preventScroll: true });
+  void loadPublicLevels().then(() => {
+    if (!runSetup.hidden) { renderPlaylist(); updateRunSetup(); }
+  }).catch(() => {});
 });
 element('#run-start').addEventListener('click', () => {
   updateRunSetup();
@@ -958,8 +956,12 @@ document.addEventListener('touchend', event => {
 document.addEventListener('pointerdown', event => {
   if (!levelList.hidden && !event.target.closest('.level-picker')) setPicker(false);
 });
-settingsToggle.addEventListener('click', () => {
+function openSettings(showRuns = false) {
   setPicker(false);
+  element('#settings-options').hidden = showRuns;
+  element('#settings-title').textContent = showRuns ? 'Campaign runs' : 'Settings';
+  runSetup.hidden = !showRuns;
+  element('#restart').hidden = showRuns;
   settingsOpenedAt = performance.now();
   const note = element('#creator-note');
   const text = state.room.instruction?.trim() || '';
@@ -967,9 +969,10 @@ settingsToggle.addEventListener('click', () => {
   note.hidden = !text;
   note.querySelector('p').textContent = text;
   settings.showModal();
-  drawHitboxSample();
-  settingsToggle.setAttribute('aria-expanded', 'true');
-});
+  if (!showRuns) drawHitboxSample();
+  (showRuns ? runMenu : settingsToggle).setAttribute('aria-expanded', 'true');
+}
+settingsToggle.addEventListener('click', () => openSettings());
 try {
   const overlay = localStorage.getItem('sizable-hitbox-overlay');
   if (['off', 'active', 'compare'].includes(overlay)) hitboxOverlay.value = overlay;
