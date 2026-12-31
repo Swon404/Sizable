@@ -1320,6 +1320,24 @@ function drawRoomObjects(room) {
     ctx.restore();
   }
   room.stone.forEach(drawStone);
+  for (const belt of room.conveyors || []) {
+    drawBox(belt, '#5d3b31', '#ffbf76');
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(belt.x, belt.y, belt.w, belt.h);
+    ctx.clip();
+    const offset = ((state.elapsed * belt.velocity) % cell + cell) % cell;
+    const direction = Math.sign(belt.velocity);
+    ctx.strokeStyle = '#ffdd99';
+    for (let x = belt.x - cell + offset; x < belt.x + belt.w + cell; x += cell) {
+      ctx.beginPath();
+      ctx.moveTo(x - direction * 4, belt.y + 4);
+      ctx.lineTo(x + direction * 3, belt.y + 9);
+      ctx.lineTo(x - direction * 4, belt.y + 14);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   for (const ledge of room.oneWays || []) {
     drawBox({ ...ledge, h: 4 }, '#9bf0d1');
     ctx.strokeStyle = '#9bf0d1';

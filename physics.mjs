@@ -32,7 +32,7 @@ export function start(index, section = 0, level = rooms[index]) {
 
 function solids(state, through = state.through, includeMovable = true) {
   const { room } = state;
-  const blocks = [...room.stone, ...(room.springs || [])];
+  const blocks = [...room.stone, ...(room.springs || []), ...(room.conveyors || [])];
   if (room.gate && !state.opened) blocks.push(room.gate);
   if (room.cargoGate && !state.cargoOpen) blocks.push(room.cargoGate);
   if (room.exitGate && !state.exitOpen) blocks.push(room.exitGate);
@@ -340,15 +340,18 @@ export function tick(state, movement, jump, dt) {
   advanceLogs(state, dt);
   advanceMovingObjects(state, dt);
   let blocks = solids(state, state.through, false);
-  const horizontal = { ...player, x: Math.min(state.width - player.w, Math.max(0, player.x + movement * speed * (state.boost.speed ? 1.4 : 1) * dt)) };
+  const belt = player.grounded && room.conveyors?.find(item => standingOn(player, item));
+  const leavesBelt = belt && jump && fits({ ...player, y: player.y - 1 }, blocks, state.width);
+  const velocity = movement * speed * (state.boost.speed ? 1.4 : 1) + (belt && !leavesBelt ? belt.velocity : 0);
+  const horizontal = { ...player, x: Math.min(state.width - player.w, Math.max(0, player.x + velocity * dt)) };
   if (!state.through) {
     for (const block of blocks) {
-      if (overlaps(horizontal, block)) horizontal.x = movement < 0 ? block.x + block.w : block.x - player.w;
+      if (overlaps(horizontal, block)) horizontal.x = velocity < 0 ? block.x + block.w : block.x - player.w;
     }
-    if (movement && state.movable) {
-      const pushed = fitPush(state, horizontal, movement < 0 ? 'left' : 'right', blocks);
+    if (velocity && state.movable) {
+      const pushed = fitPush(state, horizontal, velocity < 0 ? 'left' : 'right', blocks);
       if (pushed) state.movable = pushed;
-      else horizontal.x = movement < 0 ? state.movable.x + state.movable.w : state.movable.x - player.w;
+      else horizontal.x = velocity < 0 ? state.movable.x + state.movable.w : state.movable.x - player.w;
     }
     player.x = horizontal.x;
   }
