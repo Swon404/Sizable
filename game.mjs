@@ -1,4 +1,4 @@
-import { blueBlocks, burnerActive, choose, collisionBoxes, gravityZones, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
+import { blueBlocks, burnerActive, choose, collisionBoxes, gravityZones, phasePlatformActive, phaseProgress, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
 import { hazardOutline, hitboxNames } from './hitboxes.mjs';
@@ -1341,6 +1341,14 @@ function drawRoomObjects(room) {
     ctx.restore();
   }
   room.stone.forEach(drawStone);
+  for (const platform of room.phasePlatforms || []) {
+    const phase = phaseProgress(state, platform);
+    const active = phasePlatformActive(state, platform);
+    drawGate(platform, active, '#44d9aa', active && platform.solidFor - phase < 0.3);
+    const remaining = (active ? platform.solidFor - phase : platform.solidFor + platform.awayFor - phase) /
+      (active ? platform.solidFor : platform.awayFor);
+    drawBox({ ...platform, y: platform.y + platform.h - 3, w: platform.w * Math.min(1, remaining), h: 3 }, '#b9ffeb');
+  }
   for (const belt of room.conveyors || []) {
     drawBox(belt, '#5d3b31', '#ffbf76');
     ctx.save();

@@ -34,6 +34,7 @@ function solids(state, through = state.through, includeMovable = true, shape = s
   const { room } = state;
   const blocks = [...room.stone, ...(room.springs || []), ...(room.conveyors || [])];
   if (shape) blocks.push(...(room.shapeGates || []).filter(gate => !shapeGateOpen(shape, gate)));
+  blocks.push(...(room.phasePlatforms || []).filter(platform => phasePlatformActive(state, platform)));
   if (room.gate && !state.opened) blocks.push(room.gate);
   if (room.cargoGate && !state.cargoOpen) blocks.push(room.cargoGate);
   if (room.exitGate && !state.exitOpen) blocks.push(room.exitGate);
@@ -57,6 +58,15 @@ export function shapeGateOpen(shape, gate) {
 
 function fitsShapeGates(shape, room) {
   return !room.shapeGates?.some(gate => !shapeGateOpen(shape, gate) && overlaps(shape, gate));
+}
+
+export function phaseProgress(state, platform) {
+  return (state.elapsed + platform.offset) % (platform.solidFor + platform.awayFor);
+}
+
+export function phasePlatformActive(state, platform) {
+  return phaseProgress(state, platform) < platform.solidFor && !overlaps(state.player, platform) &&
+    !(state.movable && overlaps(state.movable, platform));
 }
 
 export function speedGateOpen(state, gate) {
@@ -395,9 +405,11 @@ export function tick(state, movement, jump, dt) {
     }
     if (Math.abs(y - (player.y + player.vy * dt)) > epsilon) player.vy = 0;
     player.y = y;
-    if (hit === room.button && hit) setGate(state, true);
-    if (hit === room.toggle && hit) setGate(state, !state.opened);
-    if (room.circuit?.switches.includes(hit) && !state.opened) {
+    const newContact = hit && hit !== state.ceilingContact;
+    state.ceilingContact = hit;
+    if (newContact && hit === room.button) setGate(state, true);
+    if (newContact && hit === room.toggle) setGate(state, !state.opened);
+    if (newContact && room.circuit?.switches.includes(hit) && !state.opened) {
       if (!state.platePressed) {
         state.lockFeedback = 'Circuit has no power.';
       } else if (hit.symbol === room.circuit.order[state.lockInput.length]) {

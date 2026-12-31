@@ -17,6 +17,7 @@ export const objects = {
   lava: { label: 'Lava', group: 'Hazards', color: '#ff733e', size: [4, 1], marker: '~' },
   fireball: { label: 'Fireball', group: 'Hazards', color: '#ff974e', size: [1, 1], marker: '*', fixed: true, travelX: 4, travelY: 0, period: 3 },
   oneWay: { label: 'One-way platform', group: 'Terrain', color: '#9bf0d1', size: [3, 1], marker: '↑', singleRow: true },
+  phasePlatform: { label: 'Phase platform', group: 'Terrain', color: '#76efbc', size: [4, 1], marker: '◌', singleRow: true, solidFor: 1.4, awayFor: 1, offset: 0 },
   conveyor: { label: 'Conveyor belt', group: 'Terrain', color: '#ffbf76', size: [4, 1], marker: '→', singleRow: true, velocity: 150 },
   spring: { label: 'Spring pad', group: 'Terrain', color: '#ff8fe1', size: [2, 1], marker: '↑', impulse: 720 },
   moving: { label: 'Moving platform', group: 'Terrain', color: '#5fbdff', size: [4, 1], marker: '↔', travelX: 4, travelY: 0, period: 3 },
@@ -47,7 +48,7 @@ export const objects = {
 export function makeObject(type, x, y, w = objects[type].size[0], h = objects[type].size[1]) {
   const spec = objects[type];
   const result = { type, x, y, w, h };
-  for (const field of ['delay', 'recovery', 'duration', 'text', 'travelX', 'travelY', 'period', 'pair', 'impulse', 'velocity', 'axis', 'sizeCells', 'lift']) {
+  for (const field of ['delay', 'recovery', 'duration', 'text', 'travelX', 'travelY', 'period', 'pair', 'impulse', 'velocity', 'axis', 'sizeCells', 'lift', 'solidFor', 'awayFor', 'offset']) {
     if (spec[field] !== undefined) result[field] = spec[field];
   }
   return result;
@@ -93,6 +94,11 @@ export function readLevel(value) {
           if (spec[field] === undefined) continue;
           requireValid(seconds(item[field], 0.05, 120), label + ' has an invalid timer.');
           result[field] = item[field];
+        }
+        if (item.type === 'phasePlatform') {
+          requireValid(seconds(item.solidFor, 0.3, 12) && seconds(item.awayFor, 0.3, 12) &&
+            seconds(item.offset, 0, 24), label + ' has an invalid phase cycle.');
+          Object.assign(result, { solidFor: item.solidFor, awayFor: item.awayFor, offset: item.offset });
         }
         if (item.type === 'updraft') {
           requireValid(inRange(item.lift, 1100, 2400), label + ' has an invalid lift strength.');
@@ -161,6 +167,7 @@ function playableRoom(room) {
     pickups: ['speed', 'jump', 'rocket'].flatMap(kind => of(kind + 'Pickup').map(item => ({
       ...rect(item), kind, duration: item.duration,
     }))),
+    phasePlatforms: of('phasePlatform').map(({ solidFor, awayFor, offset, ...item }) => ({ ...rect(item), solidFor, awayFor, offset })),
     updrafts: of('updraft').map(item => ({ ...rect(item), lift: item.lift })),
     shapeGates: of('shapeGate').map(item => ({ ...rect(item), axis: item.axis, size: item.sizeCells * cell })),
     speedGates: of('speedGate').map(rect),
