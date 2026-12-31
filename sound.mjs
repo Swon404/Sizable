@@ -15,6 +15,7 @@ let levelIndex = 0;
 let activeTrack = null;
 let context;
 let cues;
+let ignition;
 let started = false;
 const available = { music: false, effects: false };
 
@@ -86,8 +87,35 @@ musicControl.addEventListener('change', syncMusic);
 window.addEventListener('pointerdown', unlock);
 window.addEventListener('keydown', unlock);
 
+function playIgnition() {
+  if (!ignition) {
+    const length = Math.floor(context.sampleRate * 0.43);
+    ignition = context.createBuffer(1, length, context.sampleRate);
+    const samples = ignition.getChannelData(0);
+    let rumble = 0;
+    for (let i = 0; i < length; i++) {
+      const t = i / context.sampleRate;
+      const noise = Math.random() * 2 - 1;
+      rumble += (noise - rumble) * 0.12;
+      const envelope = Math.min(1, t / 0.009) * Math.exp(-t * 8) * Math.min(1, (0.43 - t) / 0.04);
+      const click = noise * Math.exp(-t * 67);
+      samples[i] = (rumble * 0.63 + noise * 0.09 + click * 0.23) * envelope;
+    }
+  }
+  const source = context.createBufferSource();
+  source.buffer = ignition;
+  source.connect(context.destination);
+  source.onended = () => source.disconnect();
+  source.start();
+}
+
 export function playCue(name) {
-  if (!effectsControl.checked || !cues || context.state !== 'running') return;
+  if (!effectsControl.checked || context?.state !== 'running') return;
+  if (name === 'burner') {
+    playIgnition();
+    return;
+  }
+  if (!cues || !sprite[name]) return;
   const [start, duration] = sprite[name];
   if (start >= cues.duration) return;
   const source = context.createBufferSource();

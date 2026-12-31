@@ -1142,7 +1142,12 @@ function drawCellSeams(block, opacity) {
 
 function drawStone(block) {
   drawBox(block, palette.tile, palette.shade);
-  drawCellSeams(block, 0.35);
+  drawCellSeams(block, 0.43);
+  ctx.save();
+  ctx.globalAlpha = 0.45;
+  ctx.fillStyle = palette.edge;
+  ctx.fillRect(block.x + 1, block.y + 1, block.w - 2, 2);
+  ctx.restore();
 }
 
 function drawSpecial(block) {
@@ -1298,7 +1303,15 @@ function drawGate(gate, solid, color, blinking = false) {
   if (blinking) ctx.globalAlpha = 0.2 + 0.8 * Math.abs(Math.sin(state.elapsed * 19));
   if (solid) {
     drawBox(gate, color, palette.shade);
-    drawCellSeams(gate, 0.22);
+    drawCellSeams(gate, 0.28);
+    ctx.save();
+    ctx.globalAlpha *= 0.42;
+    ctx.fillStyle = palette.shade;
+    ctx.fillRect(gate.x + gate.w - 5, gate.y + 2, 3, gate.h - 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha *= 0.55;
+    ctx.fillRect(gate.x + 2, gate.y + 2, 2, gate.h - 4);
+    ctx.restore();
   }
   else {
     ctx.strokeStyle = color;
@@ -1310,7 +1323,10 @@ function drawGate(gate, solid, color, blinking = false) {
 
 function drawFloorSwitch(plate, color, pressed) {
   drawBox({ ...plate, y: plate.y + plate.h / 2, h: plate.h / 2 }, palette.shade, color);
-  drawBox({ x: plate.x + 5, y: plate.y + Number(pressed) * 4, w: plate.w - 10, h: 7 }, color, color, palette.glow);
+  const top = plate.y + Number(pressed) * 4;
+  drawBox({ x: plate.x + 4, y: top, w: plate.w - 8, h: 8 }, color, palette.shade, palette.glow);
+  ctx.fillStyle = '#ffffff80';
+  ctx.fillRect(plate.x + 6, top + 1, plate.w - 12, 2);
 }
 
 function drawKeyChannel(item, baseline) {
@@ -1320,6 +1336,55 @@ function drawKeyChannel(item, baseline) {
   ctx.textAlign = 'center';
   ctx.fillText(String(item.channel), item.x + item.w / 2, baseline);
   ctx.restore();
+}
+
+function drawKey(key) {
+  ctx.save();
+  ctx.translate(key.x + key.w / 2, key.y + key.h / 2);
+  ctx.rotate(-0.47);
+  ctx.strokeStyle = '#44290a';
+  ctx.lineWidth = 3.7;
+  const shape = new Path2D('M -1 0 L 8 0 L 8 3 M 4 0 L 4 2.5 M -1.4 0 A 3.6 3.6 0 1 1 -8.6 0 A 3.6 3.6 0 1 1 -1.4 0');
+  ctx.stroke(shape);
+  ctx.strokeStyle = '#ffe08b';
+  ctx.lineWidth = 2;
+  ctx.shadowColor = '#e8a94e';
+  ctx.shadowBlur = 5;
+  ctx.stroke(shape);
+  ctx.restore();
+  drawKeyChannel(key, key.y - 2);
+}
+
+function drawBurner(burner) {
+  const { x, y, w, h } = burner;
+  const active = burnerActive(state);
+  const heat = state.elapsed % 2.8;
+  if (active) {
+    ctx.save();
+    ctx.beginPath();
+    tracePolygon(ctx, hazardOutline('burner', burner));
+    ctx.clip();
+    const flicker = Math.sin(heat * 43) * 0.04;
+    const flame = ctx.createLinearGradient(x, y, x, y + h);
+    flame.addColorStop(0, '#ff672e');
+    flame.addColorStop(0.44 + flicker, '#ff9b36');
+    flame.addColorStop(0.83, heat < 0.095 ? '#ffffff' : '#ffe69c');
+    flame.addColorStop(1, '#fff4bf');
+    ctx.fillStyle = flame;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#fff5be';
+    for (let i = 0; i < 6; i++) {
+      const rise = (heat * (1.35 + i * 0.15) + i / 6) % 1;
+      ctx.globalAlpha = (1 - rise) * 0.7;
+      ctx.fillRect(x + w * (0.18 + i * 0.12), y + h * (1 - rise), 2, 2 + (1 - rise) * 4);
+    }
+    ctx.restore();
+  }
+  const lit = active || heat > 2.57;
+  const base = y + h - 5;
+  drawBox({ x, y: base, w, h: 5 }, '#34394b', lit ? '#ffc367' : '#8991a7');
+  ctx.fillStyle = lit ? '#ffd979' : '#555b70';
+  for (let vent = x + 4; vent < x + w - 3; vent += 7) ctx.fillRect(vent, base + 1, 3, 2);
 }
 
 function drawRoomObjects(room) {
@@ -1438,19 +1503,53 @@ function drawRoomObjects(room) {
     }
   }
   for (const pad of room.springs || []) {
-    drawBox(pad, '#713663', '#ff8fe1', palette.glow);
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 17px system-ui';
-    ctx.fillStyle = '#ffe0f6';
-    ctx.fillText('↑', pad.x + pad.w / 2, pad.y + pad.h - 2);
+    drawBox(pad, '#3e2541', '#ad608f');
+    const cx = pad.x + pad.w / 2;
+    ctx.save();
+    ctx.strokeStyle = '#ffb4e8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - 7, pad.y + 5);
+    ctx.lineTo(cx + 6, pad.y + 7);
+    ctx.lineTo(cx - 6, pad.y + 10);
+    ctx.lineTo(cx + 6, pad.y + 13);
+    ctx.stroke();
+    ctx.restore();
+    drawBox({ ...pad, h: 4 }, '#ef89ca', '#ffe0f6', palette.glow);
   }
   for (const lava of room.lava || []) {
-    drawBox(lava, '#b63719', '#ff8f36', palette.glow);
+    drawBox(lava, '#a82c1c', '#ff8f36', palette.glow);
     drawBox({ ...lava, h: 3 }, '#ffbc64');
+    ctx.save();
+    ctx.fillStyle = '#ffe6a6';
+    for (let x = lava.x + 5; x < lava.x + lava.w - 4; x += 17) {
+      const phase = (state.elapsed * 1.3 + x * 0.19) % 1;
+      ctx.globalAlpha = phase * 0.7;
+      ctx.fillRect(x, lava.y + 4 + (1 - phase) * (lava.h - 7), 3, 2);
+    }
+    ctx.restore();
   }
   for (const portal of room.portals || []) {
     const color = ['#a783ff', '#56e8ff', '#ffd36e', '#ff86c6'][(portal.pair - 1) % 4];
-    drawBox(portal, palette.shade, color, palette.glow);
+    const cx = portal.x + portal.w / 2;
+    const cy = portal.y + portal.h / 2;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, portal.w * 0.39, portal.h * 0.47, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#16152e';
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.4;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 9;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, portal.w * 0.28, portal.h * 0.37, 0, state.elapsed * 2, state.elapsed * 2 + 4.1);
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
     ctx.fillStyle = color;
     ctx.font = 'bold 14px system-ui';
     ctx.textAlign = 'center';
@@ -1458,7 +1557,14 @@ function drawRoomObjects(room) {
   }
   for (const ball of state.fireballs) {
     ctx.save();
-    ctx.fillStyle = '#ff8f36';
+    const radius = ball.w / 2;
+    const cx = ball.x + radius;
+    const cy = ball.y + radius;
+    const plasma = ctx.createRadialGradient(cx - radius * 0.25, cy - radius * 0.27, 0, cx, cy, radius);
+    plasma.addColorStop(0, '#fff1b3');
+    plasma.addColorStop(0.58, '#ffad3e');
+    plasma.addColorStop(1, '#ee482b');
+    ctx.fillStyle = plasma;
     ctx.shadowColor = '#ff5436';
     ctx.shadowBlur = palette.glow;
     ctx.beginPath();
@@ -1488,6 +1594,11 @@ function drawRoomObjects(room) {
     if (platform.kind === 'moving') {
       drawBox(platform, '#31557b', '#8dddff', palette.glow);
       drawCellSeams(platform, 0.28);
+      ctx.fillStyle = '#203448';
+      ctx.fillRect(platform.x + 3, platform.y + platform.h - 5, platform.w - 6, 3);
+      ctx.fillStyle = '#86f1ff';
+      const light = (state.elapsed * 23) % Math.max(1, platform.w - 12);
+      ctx.fillRect(platform.x + 4 + light, platform.y + platform.h - 5, 4, 2);
     } else if (platform.kind === 'sand') {
       drawBox(platform, '#9b672f', '#c29158');
       for (let dot = 0; dot < 3; dot++) {
@@ -1495,6 +1606,17 @@ function drawRoomObjects(room) {
       }
     } else {
       drawBox(platform, '#804334', '#ca8657');
+      ctx.save();
+      ctx.strokeStyle = '#f6b880';
+      ctx.lineWidth = 1;
+      const end = platform.x + platform.w - 8;
+      const center = platform.y + platform.h / 2;
+      for (const radius of [2, 4, 6]) {
+        ctx.beginPath();
+        ctx.ellipse(end, center, radius, radius * 0.77, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
       for (let x = platform.x + 8; x < platform.x + platform.w - 12; x += 24) {
         drawBox({ x, y: platform.y + 7 + x % 5, w: 17, h: 2 }, '#d18e5f');
         drawBox({ x: x + 3, y: platform.y + 16, w: 9, h: 2 }, '#562b29');
@@ -1512,7 +1634,13 @@ function drawRoomObjects(room) {
   if (state.movable) {
     const block = state.movable;
     drawBox(block, palette.edge, palette.playerEdge);
-    drawBox({ x: block.x + 6, y: block.y + 6, w: block.w - 12, h: block.h - 12 }, palette.shade, palette.tile);
+    drawBox({ x: block.x + 4, y: block.y + 4, w: block.w - 8, h: block.h - 8 }, palette.shade, palette.tile);
+    ctx.save();
+    ctx.fillStyle = palette.playerEdge;
+    for (const x of [block.x + 3, block.x + block.w - 5]) {
+      for (const y of [block.y + 3, block.y + block.h - 5]) ctx.fillRect(x, y, 2, 2);
+    }
+    ctx.restore();
     ctx.fillStyle = palette.playerEdge;
     ctx.font = 'bold 21px system-ui';
     ctx.textAlign = 'center';
@@ -1521,22 +1649,32 @@ function drawRoomObjects(room) {
   for (const pickup of state.pickups) {
     if (pickup.collected) continue;
     const color = pickup.kind === 'rocket' ? palette.special : pickup.kind === 'speed' ? palette.player : palette.flag;
-    drawBox(pickup, palette.shade, color, palette.glow);
-    ctx.fillStyle = color;
-    ctx.font = 'bold 16px system-ui';
-    ctx.textAlign = 'center';
-    ctx.fillText(pickup.kind === 'rocket' ? 'R' : pickup.kind === 'speed' ? '>>' : '^', pickup.x + pickup.w / 2, pickup.y + pickup.h - 3);
-  }
-  if (room.burner) {
-    const { x, y, w, h } = room.burner;
-    drawBox({ x, y: y + h - 5, w, h: 5 }, palette.specialShade, palette.special);
-    if (burnerActive(state)) {
-      ctx.fillStyle = palette.red;
-      ctx.beginPath();
-      tracePolygon(ctx, hazardOutline('burner', room.burner));
-      ctx.fill();
+    ctx.save();
+    ctx.translate(pickup.x + pickup.w / 2, pickup.y + pickup.h / 2);
+    ctx.fillStyle = palette.shade;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = palette.glow;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 1.5;
+    if (pickup.kind === 'rocket') {
+      ctx.fillStyle = color;
+      ctx.fill(new Path2D('M 0 -6 Q 4 -3 3 1 L 5 5 L 2 4 L 0 6 L -2 4 L -5 5 L -3 1 Q -4 -3 0 -6 Z'));
+      ctx.fillStyle = palette.shade;
+      ctx.fillRect(-1, -2, 2, 2);
+    } else {
+      const icon = pickup.kind === 'speed'
+        ? 'M -6 -4 L -2 0 L -6 4 M 0 -4 L 4 0 L 0 4'
+        : 'M -4 0 L 0 -5 L 4 0 M 0 -5 L 0 5';
+      ctx.stroke(new Path2D(icon));
     }
+    ctx.restore();
   }
+  if (room.burner) drawBurner(room.burner);
 }
 
 function startCelebration(now) {
@@ -1643,8 +1781,7 @@ function draw(now) {
   }
   for (const key of state.keys) {
     if (key.collected) continue;
-    drawBox(key, '#705019', '#ffe68e', palette.glow);
-    drawKeyChannel(key, key.y + key.h - 4);
+    drawKey(key);
   }
   for (const gate of room.shapeGates || []) {
     const passable = shapeGateOpen(state.player, gate);
@@ -1673,13 +1810,22 @@ function draw(now) {
     ctx.translate(0, 2 * y + h);
     ctx.scale(1, -1);
   }
-  drawBox({ x, y, w: 4, h }, palette.edge);
-  ctx.fillStyle = palette.flag;
+  drawBox({ x, y, w: 4, h }, palette.edge, palette.playerEdge);
   ctx.beginPath();
-  ctx.moveTo(x + 4, y);
-  ctx.lineTo(x + 31, y + 9);
-  ctx.lineTo(x + 4, y + 18);
-  ctx.fill();
+  ctx.moveTo(x + 4, y + 1);
+  ctx.lineTo(x + 31, y + 8);
+  ctx.lineTo(x + 4, y + 19);
+  ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = palette.flag;
+  ctx.fillRect(x + 4, y, 27, 19);
+  ctx.fillStyle = palette.shade;
+  ctx.globalAlpha = 0.45;
+  for (let column = 0; column < 5; column++) {
+    for (let row = column % 2; row < 4; row += 2) {
+      ctx.fillRect(x + 4 + column * 6, y + row * 5, 6, 5);
+    }
+  }
   ctx.restore();
   if (state.choices?.[preview]) drawGhost(state.choices[preview]);
   drawRaceGhost(now);
@@ -1737,7 +1883,9 @@ function frame(now) {
     const speedBefore = state.boost.speed;
     const jumpBefore = state.boost.jump;
     const rocketBefore = state.rocket;
+    const burnerWasOff = state.elapsed === 0 || !burnerActive(state);
     const outcome = tick(state, Number(right) - Number(left), jump, 1 / 120);
+    if (state.room.burner && burnerWasOff && burnerActive(state)) playCue('burner');
     if (state.boost.speed > speedBefore) report('Speed boost');
     if (state.boost.jump > jumpBefore) report('Jump boost');
     if (state.rocket && !rocketBefore) report('Rocket ready');
