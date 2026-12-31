@@ -51,7 +51,7 @@ export function createEditor(root, play, close) {
         <h2>Level settings</h2>
         <label>Level name <input id="editor-name" maxlength="72"></label>
         <label>Room name <input id="editor-room-name" maxlength="60"></label>
-        <label>Room hint <input id="editor-hint" maxlength="180"></label>
+        <label>Creator note (optional in Settings) <input id="editor-hint" maxlength="180"></label>
         <label>Width in tiles <input id="editor-room-width" type="number" min="18" max="120"></label>
         <label>Route countdown, seconds <input id="editor-route-time" type="number" min="0" max="120" step="any"></label>
         <p class="editor-help">Use 0 for an untimed ceiling, floor, or red/blue button.</p>

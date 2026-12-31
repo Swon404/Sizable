@@ -1,4 +1,4 @@
-import { blueBlocks, burnerActive, choose, collisionBoxes, gravityZones, onSpecial, resetSize, resize, speedGateOpen, start, tick } from './physics.mjs';
+import { blueBlocks, burnerActive, choose, collisionBoxes, gravityZones, resetSize, resize, speedGateOpen, start, tick } from './physics.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
 import { hazardOutline, hitboxNames } from './hitboxes.mjs';
@@ -961,6 +961,11 @@ document.addEventListener('pointerdown', event => {
 settingsToggle.addEventListener('click', () => {
   setPicker(false);
   settingsOpenedAt = performance.now();
+  const note = element('#creator-note');
+  const text = state.room.instruction?.trim() || '';
+  note.open = false;
+  note.hidden = !text;
+  note.querySelector('p').textContent = text;
   settings.showModal();
   drawHitboxSample();
   settingsToggle.setAttribute('aria-expanded', 'true');
@@ -1473,25 +1478,14 @@ function draw(now) {
   ctx.lineTo(x + 31, y + 9);
   ctx.lineTo(x + 4, y + 18);
   ctx.fill();
-  const teaching = onSpecial(state) && !state.opened && !state.through;
-  if (teaching) drawGhost({ x: room.special.x + (room.special.w - player.w) / 2, y: room.special.y, w: player.w, h: room.button.y - room.special.y });
   if (state.choices?.[preview]) drawGhost(state.choices[preview]);
   drawRaceGhost(now);
   drawBox(player, palette.player, palette.playerEdge, palette.glow);
-  const below = room.special && player.y >= room.special.y + room.special.h && !state.through;
   const clue = room.circuit?.clues.find(({ x, y }) => Math.abs(player.x + player.w / 2 - x) <= 42 &&
     (y === undefined || Math.abs(player.y + player.h - y - 27) <= 54));
-  let message = clue?.text ?? (!state.finished && state.elapsed < 7 ? room.instruction || '' : '');
-  if (!message && attemptStarted === null && playSurface.hasAttribute('data-landscape')) {
-    message = iphonePreview.checked && !landscapeTouch.matches ? 'Click or tap the playfield to jump' : 'Tap the playfield to jump';
-  }
-  if (teaching) message = 'Press Height + to grow through';
-  if (below) message = 'Press Height + to grow back through';
-  if (state.through && state.opened && !state.choices) message = 'Press Height − to choose where to shrink';
-  if (state.choices) message = '';
+  const message = !state.finished && !state.choices ? clue?.text ?? '' : '';
   hint.hidden = !message;
   if (hint.textContent !== message) hint.textContent = message;
-  heightPlus.classList.toggle('highlight', teaching);
   if (state.flash || hazardFlash) {
     const hazard = hazardFlash > 0;
     ctx.save();
@@ -1543,7 +1537,7 @@ function frame(now) {
     if (state.boost.speed > speedBefore) report('Speed boost');
     if (state.boost.jump > jumpBefore) report('Jump boost');
     if (gateWasOpen !== state.opened) playCue(!state.opened && (state.room.timed || state.room.gateDuration || state.room.plate) ? 'close' : 'switch');
-    if (state.room.exitGate && !state.opened && state.pressing && !wasPressing) report('Flip the route switch to power this switch.');
+    if (state.room.exitGate && !state.opened && state.pressing && !wasPressing) report('Switch has no power.');
     if (exitWasOpen !== state.exitOpen) playCue(state.exitOpen ? 'switch' : 'close');
     if (gateTime > 0.45 && state.gateTime <= 0.45 && state.gateTime > 0) playCue('warning');
     jump = false;

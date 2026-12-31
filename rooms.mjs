@@ -18,7 +18,6 @@ const lowerBurners = {
   name: 'Below the burners',
   recordVersion: 2,
   width: wideRoomWidth,
-  instruction: 'Hit the timed switch through the striped block, drop below, and race to the far gate.',
   spawn: { x: 108, y: 162 },
   stone: [wideCeiling, box(0, 162, 288, 36), box(324, 162, 162, 36), box(450, 18, 36, 144),
     box(252, 198, 36, 216), box(0, 414, 774, 36), box(774, 432, 162, 18), box(936, 234, 252, 216),
@@ -37,7 +36,6 @@ const finalSprint = {
   name: 'The gravity gauntlet',
   recordVersion: 2,
   width: wideRoomWidth,
-  instruction: 'Squeeze under the roof, then use the moon jump to reach the switch. Race the log and sand to the gate.',
   spawn: { x: 108, y: 396 },
   stone: [wideCeiling, box(0, 396, 522, 54), box(198, 18, 108, 360), box(720, 216, 90, 234),
     box(522, 432, 198, 18), box(810, 432, 288, 18), box(1098, 108, 90, 342)],
@@ -63,7 +61,6 @@ export const rooms = [
   },
   {
     name: 'Across the gap',
-    instruction: 'Cross the upper gap, then drop down and take the lower path back to the flag.',
     spawn: { x: 108, y: 270 },
     stone: [ceiling, box(144, 18, 522, 216), box(0, 270, 288, 36), box(486, 270, 252, 36),
       box(810, 18, 162, 414), box(0, 432, 972, 18), box(288, 396, 198, 18),
@@ -84,7 +81,6 @@ export const rooms = [
   },
   {
     name: 'Push the plate',
-    instruction: 'Leave the block on the plate to hold the gate open, then jump over it.',
     spawn: { x: 108, y: 396 },
     stone: [ceiling, floor, box(738, 18, 72, 360)],
     movable: box(252, 360, 36, 36),
@@ -94,7 +90,6 @@ export const rooms = [
   },
   {
     name: 'Red and blue',
-    instruction: 'Jump into the switch to swap the solid red and blue blocks.',
     spawn: { x: 108, y: 396 },
     stone: [ceiling, floor, box(216, 18, 36, 288)],
     toggle: box(216, 306, 36, 18),
@@ -106,7 +101,6 @@ export const rooms = [
   {
     name: 'Beat the gate',
     recordVersion: 2,
-    instruction: 'Hit the switch, keep running, and jump the spikes before the gate closes.',
     spawn: { x: 108, y: 396 },
     stone: [ceiling, floor],
     timed: { ...box(270, 378, 36, 18), duration: 2.2 },
@@ -117,7 +111,6 @@ export const rooms = [
   {
     name: 'Reach and run',
     recordVersion: 2,
-    instruction: 'Open the gate from above, then jump up the log and quicksand to the exit.',
     spawn: { x: 108, y: 252 },
     stone: [ceiling, box(0, 252, 342, 36), box(378, 252, 144, 36), box(324, 288, 18, 108),
       box(378, 288, 18, 108), box(324, 396, 72, 54), box(828, 162, 144, 288), box(522, 432, 306, 18)],
@@ -131,7 +124,6 @@ export const rooms = [
   {
     name: 'Moon jump',
     recordVersion: 2,
-    instruction: 'Moon-jump onto the ledge, then grow tall to hit the ceiling switch.',
     spawn: { x: 108, y: 396 },
     stone: [ceiling, floor, box(576, 216, 396, 180), box(630, 18, 18, 126), box(684, 18, 36, 72)],
     lowGravity: box(270, 108, 378, 288),
@@ -143,7 +135,6 @@ export const rooms = [
   {
     name: 'The sand run',
     recordVersion: 2,
-    instruction: 'Go short and wide for the timed tunnel, then jump up the two quicksand steps.',
     spawn: { x: 108, y: 288 },
     stone: [ceiling, box(0, 288, 306, 162), box(468, 288, 126, 162), box(864, 180, 108, 270),
       box(252, 18, 234, 252), box(306, 432, 162, 18), box(594, 432, 270, 18)],
@@ -160,7 +151,6 @@ export const rooms = [
     sections: [
       {
         name: 'Cargo squeeze',
-        instruction: 'Leave the cargo on its plate, squeeze through, then jump when the burner goes dark.',
         spawn: { x: 108, y: 396 },
         stone: [ceiling, floor, box(468, 18, 72, 360), box(828, 360, 144, 36)],
         movable: box(252, 360, 36, 36),
@@ -172,7 +162,6 @@ export const rooms = [
       },
       {
         name: 'The freight shaft',
-        instruction: 'Grow through the striped block. Drop into the shaft, then climb the log and sand to the exit.',
         spawn: { x: 108, y: 234 },
         stone: [ceiling, box(0, 234, 288, 36), box(324, 234, 486, 36), box(810, 216, 162, 36), box(378, 18, 36, 216),
           box(0, 396, 576, 54), box(414, 270, 72, 108), box(576, 432, 270, 18), box(846, 288, 126, 162)],
@@ -191,7 +180,6 @@ export const rooms = [
     sections: [
       {
         name: 'Vanishing platforms',
-        instruction: 'Cross right to hit the switch, then climb back left to the flag.',
         spawn: { x: 108, y: 306 },
         stone: [ceiling, box(0, 306, 180, 144), box(0, 72, 342, 36), box(702, 216, 270, 234),
           box(828, 18, 36, 108), box(180, 432, 522, 18)],
@@ -210,7 +198,6 @@ export const rooms = [
       },
       {
         name: 'The collapsing return',
-        instruction: 'Shrink before the switch. Sprint left through the tunnel and jump up to the gate.',
         spawn: { x: 900, y: 360 },
         stone: [ceiling, box(576, 360, 396, 90), box(612, 18, 144, 324),
           box(270, 432, 306, 18), box(0, 252, 270, 198)],
@@ -225,7 +212,6 @@ export const rooms = [
   {
     name: 'Cargo launch',
     width: wideRoomWidth,
-    instruction: 'Park the crate on the plate. Moon-jump onto the far ledge and watch the burner.',
     spawn: { x: 108, y: 396 },
     stone: [wideCeiling, wideFloor, box(864, 216, 324, 180)],
     movable: box(216, 360, 36, 36),
@@ -238,7 +224,6 @@ export const rooms = [
   {
     name: 'Last-second landing',
     width: wideRoomWidth,
-    instruction: 'Start the switch, jump the spikes, and use the log and sand before the gate closes.',
     spawn: { x: 108, y: 396 },
     stone: [wideCeiling, box(0, 396, 504, 54), box(810, 288, 378, 162), box(504, 432, 306, 18)],
     timed: { ...box(288, 378, 36, 18), duration: 3.6 },
@@ -250,7 +235,6 @@ export const rooms = [
   {
     name: 'Under the floor',
     width: wideRoomWidth,
-    instruction: 'Grow through the striped block to open the gate. Drop below to reach the lower route.',
     spawn: { x: 108, y: 234 },
     stone: [wideCeiling, box(0, 234, 324, 36), box(360, 234, 828, 36), box(414, 18, 36, 216),
       box(288, 270, 36, 144), box(0, 414, 666, 36), box(414, 270, 90, 126),
@@ -265,7 +249,6 @@ export const rooms = [
   {
     name: 'Moon switchback',
     width: wideRoomWidth,
-    instruction: 'Moon-jump right, cross the burner, and flip the switch to open the upper route back left.',
     spawn: { x: 108, y: 396 },
     stone: [wideCeiling, wideFloor, box(0, 126, 306, 36), box(810, 216, 378, 180), box(1008, 18, 36, 108)],
     lowGravity: box(288, 216, 540, 180),
@@ -279,7 +262,6 @@ export const rooms = [
   {
     name: 'Cargo relay',
     width: wideRoomWidth,
-    instruction: 'Leave the crate on its plate, clear the spikes, then climb the log and quicksand.',
     spawn: { x: 108, y: 396 },
     stone: [wideCeiling, box(0, 396, 774, 54), box(774, 432, 306, 18), box(1080, 288, 108, 162)],
     movable: box(216, 360, 36, 36),
@@ -292,7 +274,6 @@ export const rooms = [
   {
     name: 'Sandglass sprint',
     width: wideRoomWidth,
-    instruction: 'Set your shape before the switch. Cross the tunnel, then jump the sand before the gate shuts.',
     spawn: { x: 108, y: 288 },
     stone: [wideCeiling, box(0, 288, 324, 162), box(504, 288, 144, 162), box(252, 18, 270, 252),
       box(324, 432, 180, 18), box(648, 432, 324, 18), box(972, 180, 216, 270)],
@@ -308,7 +289,6 @@ export const rooms = [
     name: 'Red shift',
     recordVersion: 3,
     width: wideRoomWidth,
-    instruction: 'Cross the red steps. Flip the switch, then take the blue step and race back along the upper route.',
     spawn: { x: 108, y: 378 },
     stone: [wideCeiling, box(0, 378, 306, 72), box(0, 108, 288, 36), box(738, 270, 450, 180),
       box(306, 432, 432, 18), box(1008, 18, 36, 162)],
@@ -333,7 +313,6 @@ export const rooms = [
       {
         name: 'The lock circuit',
         width: wideRoomWidth,
-        instruction: 'Power the circuit with the crate. Walk up to both clue plates to work out the sequence.',
         spawn: { x: 108, y: 396 },
         stone: [wideCeiling, wideFloor, box(360, 18, 36, 270), box(540, 18, 36, 234),
           box(702, 18, 36, 288), box(792, 18, 36, 252), box(1044, 342, 144, 54)],
@@ -357,8 +336,7 @@ export const rooms = [
         flag: flag(1116, 342),
       },
       { ...lowerBurners, name: 'The lower passage', gateDuration: undefined,
-        stone: [...lowerBurners.stone, box(990, 18, 108, 180)],
-        instruction: 'Open the lower lock through the striped block, drop below, and moon-jump over the pit.' },
+        stone: [...lowerBurners.stone, box(990, 18, 108, 180)] },
       { ...finalSprint, name: 'The final sprint' },
     ],
   },
@@ -368,7 +346,6 @@ export const rooms = [
       {
         name: 'The bridge exchange',
         width: wideRoomWidth,
-        instruction: 'Trace a route back to the upper gate. The far switch removes the red bridge and blocks the lower return.',
         spawn: { x: 108, y: 396 },
         stone: [wideCeiling, box(0, 396, 342, 54), box(648, 396, 540, 54), box(342, 432, 306, 18),
           box(0, 216, 396, 36), box(162, 252, 108, 126), box(648, 216, 144, 18),
@@ -386,7 +363,6 @@ export const rooms = [
       {
         name: 'The lower bypass',
         width: wideRoomWidth,
-        instruction: 'Plan the lower route before you power the switch. The timer starts as soon as you reach it.',
         spawn: { x: 1062, y: 180 },
         stone: [wideCeiling, box(900, 180, 288, 36), box(738, 180, 126, 36), box(756, 18, 36, 162),
           box(594, 396, 594, 54), box(630, 216, 108, 162), box(252, 432, 342, 18),
@@ -406,7 +382,6 @@ export const rooms = [
   {
     name: 'Cargo exchange',
     width: wideRoomWidth,
-    instruction: 'Leave the crate on the far plate. The ceiling switch swaps the lower bridge for the timed upper route.',
     spawn: { x: 108, y: 396 },
     stone: [wideCeiling, box(0, 396, 360, 54), box(666, 396, 522, 54), box(360, 432, 306, 18),
       box(0, 198, 396, 36), box(216, 18, 54, 162), box(648, 234, 162, 18), box(1008, 18, 36, 270)],
@@ -426,7 +401,6 @@ export const rooms = [
   {
     name: 'The locked loop',
     width: wideRoomWidth,
-    instruction: 'Flip the route switch, moon-jump around the new barrier, then reach the raised switch to start the exit timer.',
     spawn: { x: 108, y: 396 },
     stone: [wideCeiling, wideFloor, box(0, 180, 432, 36), box(342, 18, 72, 144),
       box(306, 216, 36, 72), box(540, 198, 180, 18), box(792, 216, 162, 18), box(990, 306, 90, 90)],
@@ -443,7 +417,6 @@ export const rooms = [
   {
     name: 'Downshift',
     width: wideRoomWidth,
-    instruction: 'Reach the switch through the striped floor. Drop below, shrink for the tunnel, and climb the freight platforms before the gate closes.',
     spawn: { x: 108, y: 234 },
     stone: [wideCeiling, box(0, 234, 288, 36), box(324, 234, 414, 36), box(396, 18, 36, 216),
       box(0, 396, 540, 54), box(414, 270, 72, 108), box(540, 432, 342, 18), box(882, 288, 306, 162)],
@@ -459,7 +432,6 @@ export const rooms = [
   {
     name: 'Counterweight',
     width: wideRoomWidth,
-    instruction: 'Push the crate left across the red bridge. Leave it on the lower plate before you swap to the upper return.',
     spawn: { x: 1116, y: 378 },
     stone: [wideCeiling, box(810, 378, 378, 72), box(0, 396, 450, 54), box(450, 432, 360, 18),
       box(144, 18, 36, 252), box(360, 234, 162, 18), box(846, 180, 342, 54), box(990, 18, 54, 144)],
@@ -479,7 +451,6 @@ export const rooms = [
   {
     name: 'Transfer station',
     width: wideRoomWidth,
-    instruction: 'Flip the route switch and moon-jump over the blue door. Look down for the switch that powers the exit.',
     spawn: { x: 90, y: 396 },
     stone: [wideCeiling, box(0, 396, 630, 54), box(630, 432, 288, 18), box(918, 234, 270, 216),
       box(234, 18, 36, 270), box(450, 198, 180, 18), box(684, 306, 72, 90)],
@@ -496,7 +467,6 @@ export const rooms = [
   {
     name: 'Burner window',
     width: wideRoomWidth,
-    instruction: 'Shrink before the switch. The gate is timed, and the burner has a clock of its own.',
     spawn: { x: 108, y: 324 },
     stone: [wideCeiling, box(0, 324, 414, 126), box(324, 18, 72, 288),
       box(414, 432, 450, 18), box(864, 198, 324, 252)],
@@ -510,7 +480,6 @@ export const rooms = [
   {
     name: 'Four-way relay',
     width: wideRoomWidth,
-    instruction: 'Park the crate to power the circuit. Follow both clues, then widen for the timed jump beyond the red gate.',
     spawn: { x: 108, y: 396 },
     stone: [wideCeiling, box(0, 396, 954, 54), box(954, 432, 126, 18), box(1080, 360, 108, 90),
       box(360, 18, 36, 270), box(522, 18, 36, 252), box(684, 18, 36, 288), box(810, 18, 36, 234)],
@@ -538,7 +507,6 @@ export const rooms = [
   {
     name: 'Fault line',
     width: wideRoomWidth,
-    instruction: 'The striped switch starts the clock. Drop down, park the cargo, then moon-jump to the upper exit.',
     spawn: { x: 108, y: 162 },
     stone: [wideCeiling, box(0, 162, 288, 36), box(324, 162, 180, 36), box(414, 18, 36, 144),
       box(0, 396, 810, 54), box(810, 432, 126, 18), box(936, 216, 252, 234)],
@@ -561,7 +529,6 @@ export const rooms = [
       {
         name: 'Routing desk',
         width: wideRoomWidth,
-        instruction: 'Reverse the route, cross above the blue door, then drop to the amber switch for the climb out.',
         spawn: { x: 1098, y: 396 },
         stone: [wideCeiling, box(558, 396, 630, 54), box(270, 432, 288, 18), box(0, 198, 270, 252),
           box(918, 18, 36, 270), box(558, 198, 180, 18), box(432, 306, 72, 90)],
@@ -578,7 +545,6 @@ export const rooms = [
       {
         name: 'Ballast lift',
         width: wideRoomWidth,
-        instruction: 'Send the crate across first. The raised switch drops the old bridge and closes the lower door.',
         spawn: { x: 108, y: 396 },
         stone: [wideCeiling, box(0, 396, 324, 54), box(630, 396, 270, 54), box(324, 432, 306, 18),
           box(900, 432, 162, 18), box(810, 306, 90, 90), box(1062, 234, 126, 216)],
@@ -597,7 +563,6 @@ export const rooms = [
       {
         name: 'The last window',
         width: wideRoomWidth,
-        instruction: 'Shrink for the tunnel. The final switch starts a timed climb from low gravity to sand, log and exit.',
         spawn: { x: 108, y: 360 },
         stone: [wideCeiling, box(0, 360, 504, 90), box(162, 18, 144, 324), box(504, 432, 522, 18),
           box(684, 198, 72, 252), box(1026, 90, 162, 360)],
@@ -616,7 +581,6 @@ export const rooms = [
     recordVersion: 2,
     hitboxes: 'forgiving',
     width: wideRoomWidth,
-    instruction: 'Scout the lower tunnel and upper turns. A jump boost helps reach the route switch. Use the speed boost to open the cyan door.',
     spawn: { x: 90, y: 396 },
     stone: [wideCeiling, wideFloor, box(162, 18, 108, 360), box(450, 18, 36, 180),
       box(612, 18, 126, 324), box(738, 270, 72, 18), box(846, 306, 72, 90),
@@ -639,7 +603,6 @@ export const rooms = [
     recordVersion: 2,
     hitboxes: 'forgiving',
     width: wideRoomWidth,
-    instruction: 'The lower branch ends at the blue gate. Take the jump boost to the first ledge, flip the switch, then use the speed boost to pass the cyan door.',
     spawn: { x: 108, y: 396 },
     stone: [wideCeiling, wideFloor, box(360, 252, 144, 144), box(450, 18, 36, 108),
       box(630, 270, 108, 18), box(846, 180, 342, 216), box(900, 18, 72, 144)],
@@ -659,7 +622,6 @@ export const rooms = [
   {
     name: 'Corridor maze',
     width: wideRoomWidth,
-    instruction: 'Find the openings between the lanes. The cyan door opens only while the speed boost is active.',
     spawn: { x: 90, y: 90 },
     stone: [wideCeiling, wideFloor,
       box(0, 90, 576, 18), box(648, 90, 540, 18), box(1008, 18, 18, 72),

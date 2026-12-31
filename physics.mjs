@@ -321,7 +321,7 @@ export function tick(state, movement, jump, dt) {
     if (hit === room.toggle && hit) setGate(state, !state.opened);
     if (room.circuit?.switches.includes(hit) && !state.opened) {
       if (!state.platePressed) {
-        state.lockFeedback = 'Put the crate on the plate to power the switches.';
+        state.lockFeedback = 'Circuit has no power.';
       } else if (hit.symbol === room.circuit.order[state.lockInput.length]) {
         state.lockInput.push(hit.symbol);
         state.lockFeedback = state.lockInput.length === room.circuit.order.length

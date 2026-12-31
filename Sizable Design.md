@@ -45,6 +45,8 @@ A gate that is about to close can wait for an occupied opening to clear. A route
 
 ## Runs, levels, and difficulty
 
+- Let players work out the route from the layout, object states, and deliberate in-world clues. Put controls and optional creator notes in Settings. Use gameplay text for feedback and the clues players find themselves.
+
 - The count-up clock starts with the first gameplay action. A timed gate has its own countdown. The introductory levels are untimed in the sense that the count-up clock never forces a restart.
 - A multi-room level uses one clock and one ghost recording. Death or Reset Level restores the attempt from Room 1, including switch states, the original shape, the crate, logs, and quicksand. Saved best times and ghosts survive the reset.
 - The finish screen shows the time and best time, including the previous record and improvement when applicable. Retry starts a fresh run. Race best ghost replays the fastest stored route without collisions or switch interactions.
