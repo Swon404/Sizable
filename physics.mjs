@@ -354,6 +354,10 @@ export function burnerActive(state) {
   return state.elapsed % 2.8 < 1.1;
 }
 
+export function inMirrorZone(state) {
+  return Boolean(state.room.mirrors?.some(zone => overlaps(state.player, zone)));
+}
+
 export function tick(state, movement, jump, dt) {
   if (state.finished || state.choices) return null;
   const { player, room } = state;
@@ -368,6 +372,7 @@ export function tick(state, movement, jump, dt) {
   const onIce = player.grounded && room.ice?.some(tile => standingOn(player, tile));
   if (player.grounded) state.sliding = Boolean(onIce);
   const inHoney = room.honey?.some(zone => overlaps(player, zone));
+  if (inMirrorZone(state)) movement = -movement;
   const desiredSpeed = movement * speed * (state.boost.speed ? 1.4 : 1) * (state.sliding ? 1.25 : 1);
   if (inHoney) state.horizontalSpeed = desiredSpeed * 0.36;
   else if (state.sliding) {

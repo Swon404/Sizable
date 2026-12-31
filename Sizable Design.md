@@ -7,7 +7,7 @@ Blaize's original notes, sketches, and concept images are kept with the local de
 ## Playable build
 
 - The game uses Canvas, native JavaScript modules, HTML, and CSS. It runs locally with `node serve.mjs` and the campaign is published via GitHub Pages. Release packaging can wait until a release decision.
-- The campaign has 85 numbered levels. Bonus Levels 10, 50, 60, 70, and 80 have two rooms, and Bonus Levels 20, 30, and 40 have three rooms each. Levels 11 and 21 also use two rooms. Level 21 is the first cumulative routing challenge.
+- The campaign has 90 numbered levels. Bonus Levels 10, 50, 60, 70, and 80 have two rooms, and Bonus Levels 20, 30, and 40 have three rooms each. Levels 11 and 21 also use two rooms. Level 21 is the first cumulative routing challenge.
 - Levels 1–8 teach resizing, gates, crate plates, timed switches, falling logs and returning quicksand, and low gravity. Levels 9–19 combine those mechanics. Levels 20–30 emphasize switching between routes, moving cargo before a change, and committing to timed paths.
 - Keyboard movement uses A/D and Space. Left/Right resize width, Down/Up resize height, and R resets size. A held resize applies once, waits briefly, then repeats. Touch landscape uses movement and resize buttons and tap-to-jump on the playfield. Portrait has a Jump button.
 - Neon is the default theme. Light is available in Settings. Solid gates are filled and passable gates use outlines. Settings include separate music and effects toggles and an iPhone 15 landscape preview.
