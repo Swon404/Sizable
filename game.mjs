@@ -1391,6 +1391,15 @@ function drawRoomObjects(room) {
       (active ? platform.solidFor : platform.awayFor);
     drawBox({ ...platform, y: platform.y + platform.h - 3, w: platform.w * Math.min(1, remaining), h: 3 }, '#b9ffeb');
   }
+  for (const tile of room.slime || []) {
+    drawBox(tile, '#406c29', '#b0ff66');
+    ctx.fillStyle = '#baff79';
+    for (let x = tile.x + 8; x < tile.x + tile.w; x += cell) {
+      ctx.beginPath();
+      ctx.arc(x, tile.y + 7, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   for (const tile of room.ice || []) {
     drawBox(tile, '#326c8a', '#a3f4ff');
     drawBox({ ...tile, h: 3 }, '#c6faff');

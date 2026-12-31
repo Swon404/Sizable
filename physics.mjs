@@ -34,7 +34,7 @@ export function start(index, section = 0, level = rooms[index]) {
 
 function solids(state, through = state.through, includeMovable = true, shape = state.player) {
   const { room } = state;
-  const blocks = [...room.stone, ...(room.springs || []), ...(room.conveyors || [])];
+  const blocks = [...(room.slime || []), ...room.stone, ...(room.springs || []), ...(room.conveyors || [])];
   if (shape) blocks.push(...(room.shapeGates || []).filter(gate => !shapeGateOpen(shape, gate)));
   blocks.push(...(room.phasePlatforms || []).filter(platform => phasePlatformActive(state, platform)));
   blocks.push(...(room.rocketPanels || []).filter(panel => !state.brokenPanels.has(panel)));
@@ -414,6 +414,7 @@ export function tick(state, movement, jump, dt) {
     }
     player.grounded = false;
     let hit = null;
+    let support = null;
     for (const block of blocks) {
       if (!overlaps({ ...player, y }, block)) continue;
       if (state.rocketFlight && player.vy < 0 && room.rocketPanels?.includes(block)) {
@@ -424,12 +425,18 @@ export function tick(state, movement, jump, dt) {
       if (player.vy > 0) {
         y = block.y - player.h;
         player.grounded = true;
+        support = block;
       } else {
         y = block.y + block.h;
         hit = block;
       }
     }
+    const impact = player.vy;
     if (Math.abs(y - (player.y + player.vy * dt)) > epsilon) player.vy = 0;
+    if (support && room.slime?.includes(support)) {
+      player.vy = -Math.min(720, Math.max(450, impact * 1.18));
+      player.grounded = false;
+    }
     player.y = y;
     if (player.vy >= 0 || hit) state.rocketFlight = false;
     const newContact = hit && hit !== state.ceilingContact;
