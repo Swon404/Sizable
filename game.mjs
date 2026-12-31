@@ -1341,6 +1341,23 @@ function drawRoomObjects(room) {
     ctx.restore();
   }
   room.stone.forEach(drawStone);
+  for (const panel of room.rocketPanels || []) {
+    if (state.brokenPanels.has(panel)) {
+      drawGate(panel, false, '#ba8963');
+      continue;
+    }
+    drawBox(panel, '#805339', '#ffd48c');
+    ctx.strokeStyle = '#ffd48c';
+    for (let x = panel.x + 9; x < panel.x + panel.w; x += cell) {
+      ctx.beginPath();
+      ctx.moveTo(x - 4, panel.y + 13);
+      ctx.lineTo(x, panel.y + 4);
+      ctx.lineTo(x + 4, panel.y + 13);
+      ctx.moveTo(x - 2, panel.y + 9);
+      ctx.lineTo(x + 2, panel.y + 9);
+      ctx.stroke();
+    }
+  }
   for (const platform of room.phasePlatforms || []) {
     const phase = phaseProgress(state, platform);
     const active = phasePlatformActive(state, platform);

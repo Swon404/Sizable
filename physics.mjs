@@ -20,6 +20,7 @@ export function start(index, section = 0, level = rooms[index]) {
   return {
     index, section, level, room, hitboxes: level.effectiveHitboxes ?? level.hitboxes ?? 'legacy',
     pickups: (room.pickups || []).map(pickup => ({ ...pickup, collected: false })),
+    brokenPanels: new Set(), rocketFlight: false,
     fireballs: (room.fireballs || []).map(startMotion), portalLocked: false, rocket: false,
     boost: { speed: 0, jump: 0 }, width: room.width ?? roomWidth, opened: false, finished: false, through: null, choices: null,
     lockInput: [], lockFeedback: '',
@@ -35,6 +36,7 @@ function solids(state, through = state.through, includeMovable = true, shape = s
   const blocks = [...room.stone, ...(room.springs || []), ...(room.conveyors || [])];
   if (shape) blocks.push(...(room.shapeGates || []).filter(gate => !shapeGateOpen(shape, gate)));
   blocks.push(...(room.phasePlatforms || []).filter(platform => phasePlatformActive(state, platform)));
+  blocks.push(...(room.rocketPanels || []).filter(panel => !state.brokenPanels.has(panel)));
   if (room.gate && !state.opened) blocks.push(room.gate);
   if (room.cargoGate && !state.cargoOpen) blocks.push(room.cargoGate);
   if (room.exitGate && !state.exitOpen) blocks.push(room.exitGate);
@@ -377,6 +379,7 @@ export function tick(state, movement, jump, dt) {
   blocks = solids(state);
   if (jump && player.grounded && !state.through) {
     player.vy = -jumpSpeed * (state.rocket ? 2.35 : state.boost.jump ? 1.3 : 1);
+    state.rocketFlight = state.rocket;
     state.rocket = false;
   }
   if (!state.through) {
@@ -395,6 +398,11 @@ export function tick(state, movement, jump, dt) {
     let hit = null;
     for (const block of blocks) {
       if (!overlaps({ ...player, y }, block)) continue;
+      if (state.rocketFlight && player.vy < 0 && room.rocketPanels?.includes(block)) {
+        state.brokenPanels.add(block);
+        state.flash = 0.16;
+        continue;
+      }
       if (player.vy > 0) {
         y = block.y - player.h;
         player.grounded = true;
@@ -405,6 +413,7 @@ export function tick(state, movement, jump, dt) {
     }
     if (Math.abs(y - (player.y + player.vy * dt)) > epsilon) player.vy = 0;
     player.y = y;
+    if (player.vy >= 0 || hit) state.rocketFlight = false;
     const newContact = hit && hit !== state.ceilingContact;
     state.ceilingContact = hit;
     if (newContact && hit === room.button) setGate(state, true);

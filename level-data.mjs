@@ -22,6 +22,7 @@ export const objects = {
   spring: { label: 'Spring pad', group: 'Terrain', color: '#ff8fe1', size: [2, 1], marker: '↑', impulse: 720 },
   moving: { label: 'Moving platform', group: 'Terrain', color: '#5fbdff', size: [4, 1], marker: '↔', travelX: 4, travelY: 0, period: 3 },
   portal: { label: 'Portal', group: 'Terrain', color: '#c298ff', size: [2, 2], fixed: true, pair: 1 },
+  rocketPanel: { label: 'Rocket panel', group: 'Terrain', color: '#f4c681', size: [4, 1], marker: 'R', singleRow: true },
   rocketPickup: { label: 'Rocket', group: 'Pickups', color: '#ffe078', size: [1, 1], marker: 'R', fixed: true },
   burner: { label: 'Burner', group: 'Hazards', color: '#ff9269', size: [3, 3], marker: '♨' },
   speedPickup: { label: 'Speed boost', group: 'Pickups', color: '#25e7f1', size: [1, 1], marker: '»', fixed: true, duration: 4 },
@@ -167,6 +168,7 @@ function playableRoom(room) {
     pickups: ['speed', 'jump', 'rocket'].flatMap(kind => of(kind + 'Pickup').map(item => ({
       ...rect(item), kind, duration: item.duration,
     }))),
+    rocketPanels: of('rocketPanel').map(rect),
     phasePlatforms: of('phasePlatform').map(({ solidFor, awayFor, offset, ...item }) => ({ ...rect(item), solidFor, awayFor, offset })),
     updrafts: of('updraft').map(item => ({ ...rect(item), lift: item.lift })),
     shapeGates: of('shapeGate').map(item => ({ ...rect(item), axis: item.axis, size: item.sizeCells * cell })),
@@ -210,6 +212,7 @@ function playableRoom(room) {
   if (roomData.special) fail(floor, 'Pair the resize-through block with a floor button.');
   fail(!roomData.plate || roomData.movable, 'Add a crate to hold down the plate.');
   fail(!roomData.cargoGate || roomData.plate, 'A cargo gate needs a crate plate.');
+  fail(!roomData.rocketPanels.length || of('rocketPickup').length, 'A rocket panel needs a rocket pickup in this room.');
   fail(!roomData.speedGates.length || of('speedPickup').length, 'A speed gate needs a speed boost in this room.');
   const switches = of('circuitSwitch').sort((a, b) => a.order - b.order);
   const clues = of('clue');
