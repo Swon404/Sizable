@@ -302,6 +302,13 @@ function setPicker(open) {
   else if (document.activeElement === level || levelList.contains(document.activeElement)) document.activeElement.blur();
 }
 
+function labelHeaderAction(button, label, icon) {
+  button.querySelector('.header-label').textContent = label;
+  button.querySelector('.header-icon').textContent = icon;
+  button.setAttribute('aria-label', label);
+  button.title = label;
+}
+
 function updateLevelLabel() {
   const { sections, sectionLabel = 'Room', customKey, name } = state.level;
   const chamber = sections?.length > 1 ? ` / ${sectionLabel} ${state.section + 1}/${sections.length}` : '';
@@ -315,8 +322,9 @@ function updateLevelLabel() {
   element('#open-editor').disabled = Boolean(challenge);
   element('#custom-levels').disabled = Boolean(challenge);
   runMenu.hidden = Boolean(customKey && !challenge);
-  runMenu.textContent = challenge ? 'End campaign run' : 'Campaign runs';
-  element('#open-editor').textContent = customKey ? (fromCustomLibrary ? 'Back to levels' : 'Back to editor') : 'Level editor';
+  labelHeaderAction(runMenu, challenge ? 'End campaign run' : 'Campaign runs', challenge ? '■' : '⚑');
+  labelHeaderAction(element('#open-editor'), customKey ? (fromCustomLibrary ? 'Back to levels' : 'Back to editor') : 'Level editor',
+    customKey ? '↩' : '✎');
   for (const [index, button] of [...levelList.children].entries()) {
     button.setAttribute('aria-current', String(!customKey && index === state.index));
     button.querySelector('.level-hitbox-badge').textContent = hitboxNames[globalHitboxes];

@@ -12,6 +12,15 @@ h1::before { content: '▦'; color: var(--accent); margin-right: .25em; }
 #settings-toggle { margin-left: auto; }
 .play-actions { display: flex; gap: 5px; flex-wrap: wrap; }
 .play-actions button { white-space: nowrap; }
+.header-icon { display: none; font: 600 21px/1 system-ui, sans-serif; }
+[data-landscape] .header-action { width: 36px; padding-inline: 0; }
+[data-landscape] .header-action .header-icon { display: inline-block; }
+[data-landscape] .header-action .header-label { display: none; }
+@media (max-width: 650px) {
+  main header .header-action { width: 40px; padding-inline: 0; }
+  main header .header-action .header-icon { display: inline-block; }
+  main header .header-action .header-label { display: none; }
+}
 #settings-options:not([hidden]) { display: grid; gap: 6px; }
 .time-panel { display: flex; gap: 12px; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .time-panel span span, #finish-time { font-variant-numeric: tabular-nums; color: var(--text); }
@@ -118,9 +127,10 @@ main[data-preview] {
 [data-landscape] #status { position: absolute; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px); left: 50%; transform: translateX(-50%); margin: 0; padding: 3px 6px; background: var(--page); border-radius: 5px; font-size: 11px; pointer-events: none; }
 [data-preview] #status { bottom: 68px; }
 [data-landscape] .level-picker { min-width: 0; }
-[data-landscape] #level { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+main header #level { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-landscape] #level { flex: 1; text-align: left; }
 @media (max-width: 600px) {
-  [data-landscape] header { grid-template-columns: auto minmax(0, 1fr) auto auto auto; column-gap: 5px; }
+  [data-landscape] header { column-gap: 5px; }
   [data-landscape] h1 { margin-right: 0; font-size: 18px; }
   [data-landscape] :is(#level, .play-actions button, #settings-toggle) { padding-inline: 4px; font-size: 12px; }
   [data-landscape] .time-panel { font-size: 11px; }
