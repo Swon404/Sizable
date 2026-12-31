@@ -1,0 +1,72 @@
+[
+  {
+    "id": "moon-stairs",
+    "revision": 1,
+    "author": "Sizable",
+    "level": {
+      "version": 2,
+      "name": "Moon Stairs",
+      "hitboxes": "forgiving",
+      "rooms": [
+        {
+          "name": "Moon stairs",
+          "hint": "Collect the boost and use moon gravity to reach the raised finish.",
+          "columns": 54,
+          "gateDuration": 0,
+          "objects": [
+            {
+              "type": "stone",
+              "x": 0,
+              "y": 0,
+              "w": 54,
+              "h": 1
+            },
+            {
+              "type": "stone",
+              "x": 0,
+              "y": 22,
+              "w": 54,
+              "h": 3
+            },
+            {
+              "type": "spawn",
+              "x": 4,
+              "y": 20,
+              "w": 2,
+              "h": 2
+            },
+            {
+              "type": "flag",
+              "x": 48,
+              "y": 11,
+              "w": 2,
+              "h": 2
+            },
+            {
+              "type": "stone",
+              "x": 34,
+              "y": 13,
+              "w": 20,
+              "h": 9
+            },
+            {
+              "type": "lowGravity",
+              "x": 16,
+              "y": 3,
+              "w": 25,
+              "h": 19
+            },
+            {
+              "type": "jumpPickup",
+              "x": 23,
+              "y": 21,
+              "w": 1,
+              "h": 1,
+              "duration": 4
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

@@ -1,7 +1,9 @@
 import { cell, roomHeight } from './rooms.mjs';
 
 export const rows = roomHeight / cell;
-export const formatVersion = 1;
+export const formatVersion = 2;
+export const draftStoragePrefix = 'sizable:draft:';
+export const defaultHitboxKey = 'sizable-hitbox-default';
 export const maxFileSize = 2_000_000;
 export const maxRooms = 12;
 export const circuitSymbols = ['◇', '○', '△', '□', '☆', '＋', '×', '⬡'];
@@ -13,6 +15,8 @@ export const objects = {
   lowGravity: { label: 'Low gravity', group: 'Terrain', color: '#aa8dff', size: [8, 8], marker: '↓' },
   spikes: { label: 'Spikes', group: 'Hazards', color: '#ff4267', size: [2, 1], marker: '▲' },
   burner: { label: 'Burner', group: 'Hazards', color: '#ff9269', size: [3, 3], marker: '♨' },
+  speedPickup: { label: 'Speed boost', group: 'Pickups', color: '#25e7f1', size: [1, 1], marker: '»', fixed: true, duration: 4 },
+  jumpPickup: { label: 'Jump boost', group: 'Pickups', color: '#87f986', size: [1, 1], marker: '↑', fixed: true, duration: 4 },
   log: { label: 'Falling log', group: 'Hazards', color: '#c37f57', size: [4, 2], marker: '≋', delay: 0.65 },
   sand: { label: 'Quicksand', group: 'Hazards', color: '#d7a44d', size: [4, 1], marker: '⋯', delay: 0.45, recovery: 1.55, singleRow: true },
   movable: { label: 'Crate', group: 'Cargo', color: '#92d4f5', size: [2, 2], marker: '↔', fixed: true },
@@ -55,10 +59,12 @@ const inRange = (value, min, max) => Number.isInteger(value) && value >= min && 
 const seconds = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 
 export function readLevel(value) {
-  requireValid(value && value.version === formatVersion && typeof value.name === 'string' && value.name.trim() &&
+  requireValid(value && (value.version === 1 || value.version === formatVersion) && typeof value.name === 'string' && value.name.trim() &&
     value.name.length <= 72 && Array.isArray(value.rooms) && inRange(value.rooms.length, 1, maxRooms), 'Choose a Sizable level JSON file.');
+  requireValid(value.version === 1 || value.hitboxes === undefined || ['legacy', 'forgiving'].includes(value.hitboxes), 'Choose a supported hitbox profile.');
   return {
-    version: formatVersion, name: value.name.trim(),
+    version: value.version, name: value.name.trim(), hitboxes: value.version === 1 ? 'legacy' : value.hitboxes ?? 'forgiving',
+    ...(typeof value.source === 'string' && value.source.length <= 150 ? { source: value.source } : {}),
     rooms: value.rooms.map((room, index) => {
       const label = 'Room ' + (index + 1);
       requireValid(room && typeof room.name === 'string' && room.name.length <= 60 &&
@@ -71,6 +77,7 @@ export function readLevel(value) {
           inRange(item.w, 1, room.columns - item.x) && inRange(item.h, 1, rows - item.y) &&
           (!spec.fixed || item.w === spec.size[0] && item.h === spec.size[1]) &&
           (!spec.singleRow || item.h === 1), label + ' contains an object outside the grid or with an invalid size.');
+        requireValid(value.version !== 1 || !item.type.endsWith('Pickup'), label + ' needs an updated copy to use pickups.');
         const result = makeObject(item.type, item.x, item.y, item.w, item.h);
         for (const field of ['delay', 'recovery', 'duration']) {
           if (spec[field] === undefined) continue;
@@ -111,6 +118,9 @@ function playableRoom(room) {
     spawn: { x: (spawn.x + spawn.w / 2) * cell, y: (spawn.y + spawn.h) * cell }, flag: rect(flag),
     stone: of('stone').map(rect), spikes: of('spikes').map(rect),
     redPlatforms: of('redPlatform').map(rect), lowGravity: of('lowGravity').map(rect),
+    pickups: ['speedPickup', 'jumpPickup'].flatMap(type => of(type).map(item => ({
+      ...rect(item), kind: type === 'speedPickup' ? 'speed' : 'jump', duration: item.duration,
+    }))),
     platforms: of('log').map(item => ({ ...rect(item), kind: 'log', delay: item.delay })),
   };
   for (const type of ['special', 'burner', 'movable', 'plate', 'cargoGate', 'toggle', 'exitGate']) {
@@ -164,12 +174,45 @@ function playableRoom(room) {
   return roomData;
 }
 
+export function readPublishedLevels(value) {
+  requireValid(Array.isArray(value), 'The public catalogue is invalid.');
+  const identities = new Set();
+  return value.map(entry => {
+    requireValid(entry && typeof entry.id === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.id) &&
+      entry.id.length <= 60 && Number.isSafeInteger(entry.revision) && entry.revision > 0 &&
+      typeof entry.author === 'string' && entry.author.trim() && entry.author.length <= 72,
+      'A public level has invalid release details.');
+    const identity = entry.id + ':' + entry.revision;
+    requireValid(!identities.has(identity), 'Duplicate public level revision.');
+    identities.add(identity);
+    const level = readLevel(entry.level);
+    compileLevel(level);
+    return { id: entry.id, revision: entry.revision, author: entry.author.trim(), level };
+  });
+}
+
+export function savedDrafts(storage) {
+  const drafts = [];
+  for (let index = 0; index < storage.length; index++) {
+    const key = storage.key(index);
+    if (!key?.startsWith(draftStoragePrefix)) continue;
+    try {
+      const value = JSON.parse(storage.getItem(key));
+      if (key === draftStoragePrefix + value.id && typeof value.revision === 'string') {
+        drafts.push({ ...value, level: readLevel(value.level) });
+      }
+    } catch { /* Other drafts remain visible if one entry is damaged. */ }
+  }
+  return drafts;
+}
+
 export function compileLevel(value, roomIndex = null) {
   const level = readLevel(value);
+  const rules = { hitboxes: level.hitboxes, allowHitboxOverride: level.version >= 2 };
   if (roomIndex !== null) {
     requireValid(inRange(roomIndex, 0, level.rooms.length - 1), 'Choose a room to test.');
     const room = playableRoom(level.rooms[roomIndex]);
-    return { name: level.name + ' / ' + room.name, sections: [room] };
+    return { ...rules, name: level.name + ' / ' + room.name, sections: [room] };
   }
-  return { name: level.name, sections: level.rooms.map(playableRoom) };
+  return { ...rules, name: level.name, sections: level.rooms.map(playableRoom) };
 }

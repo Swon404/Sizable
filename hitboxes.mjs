@@ -1,0 +1,42 @@
+import { cell } from './rooms.mjs';
+
+export const hitboxNames = { legacy: 'Original', forgiving: 'Forgiving' };
+
+export function hazardOutline(type, box) {
+  const { x, y, w, h } = box;
+  if (type === 'burner') {
+    return [[x, y + h - 5], [x + w * .4, y + h * .24], [x + w * .51, y + h * .47],
+      [x + w * .72, y], [x + w, y + h - 5]];
+  }
+  const teeth = Math.ceil(w / cell);
+  return Array.from({ length: teeth }, (_, index) => {
+    const left = x + index * w / teeth;
+    const right = x + (index + 1) * w / teeth;
+    return [[left, y + h], [(left + right) / 2, y], [right, y + h]];
+  });
+}
+
+function intersects(rect, polygon) {
+  const { x, y, w, h } = rect;
+  const rectangle = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  const axes = [[1, 0], [0, 1]];
+  for (const [index, point] of polygon.entries()) {
+    const next = polygon[(index + 1) % polygon.length];
+    if (next[0] !== point[0] || next[1] !== point[1]) axes.push([next[1] - point[1], point[0] - next[0]]);
+  }
+  return axes.every(([dx, dy]) => {
+    const a = rectangle.map(([px, py]) => px * dx + py * dy);
+    const b = polygon.map(([px, py]) => px * dx + py * dy);
+    return Math.min(Math.max(...a), Math.max(...b)) - Math.max(Math.min(...a), Math.min(...b)) > 0.00001;
+  });
+}
+
+export function touchesHazard(type, box, player) {
+  if (type === 'spikes') return hazardOutline(type, box).some(polygon => intersects(player, polygon));
+  const outline = hazardOutline(type, box);
+  return outline.slice(0, -1).some((point, index) => {
+    const next = outline[index + 1];
+    const floor = box.y + box.h - 5;
+    return intersects(player, [point, next, [next[0], floor], [point[0], floor]]);
+  });
+}

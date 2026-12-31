@@ -1,7 +1,9 @@
-import { blueBlocks, burnerActive, choose, gravityZones, onSpecial, resetSize, resize, start, tick } from './physics.mjs';
+import { blueBlocks, burnerActive, collisionBoxes, choose, gravityZones, onSpecial, resetSize, resize, start, tick } from './physics.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
-import { addRunResult, beginRun, endRunAttempt, nextRunLevel, readRunResult, runModes, runRecordKey, startingLives } from './runs.mjs';
+import { hazardOutline, hitboxNames } from './hitboxes.mjs';
+import { compileLevel, defaultHitboxKey, readPublishedLevels, savedDrafts } from './level-data.mjs';
+import { addRunResult, beginRun, endRunAttempt, failRun, nextRunLevel, readRunResult, runModes, runRecordKey, runTimes, startingLives } from './runs.mjs';
 
 const element = selector => document.querySelector(selector);
 const playSurface = element('main');
@@ -31,6 +33,20 @@ const runRange = element('#run-range');
 const runFirst = element('#run-first');
 const runLast = element('#run-last');
 const runSplits = element('#run-splits');
+const runClockMode = element('#run-clock-mode');
+const runLifeLimit = element('#run-life-limit');
+const runDeadline = element('#run-deadline');
+const runHitboxes = element('#run-hitboxes');
+const customLibrary = element('#custom-library');
+let fromCustomLibrary = false;
+let draftEntries = [];
+let publicEntries = [];
+let catalogueLoad = null;
+let playlist = [];
+const playlistKey = 'sizable-run-playlist';
+const hitboxDefault = element('#hitbox-default');
+const hitboxOverlay = element('#hitbox-overlay');
+let backgroundStartedAt = null;
 const runExit = element('#run-exit');
 let challenge = null;
 let returnLevel = 0;
@@ -52,6 +68,10 @@ function levelTitle(index) {
 for (const index of rooms.keys()) {
   const button = document.createElement('button');
   button.textContent = levelTitle(index);
+  const badge = document.createElement('small');
+  badge.className = 'level-hitbox-badge';
+  badge.textContent = hitboxNames[rooms[index].hitboxes ?? 'legacy'];
+  button.append(badge);
   button.addEventListener('click', () => load(index));
   levelList.append(button);
 }
@@ -95,14 +115,15 @@ function formatTime(hundredths) {
   return `${minutes}:${seconds}.${fraction}`;
 }
 
-function recordKey() {
-  const { name, recordVersion, customKey } = state.level;
-  if (customKey) return 'sizable-custom-best:' + customKey;
-  return recordVersion ? `sizable-best:${name}:v${recordVersion}` : `sizable-best:${name}`;
+function recordKey(definition = state.level) {
+  const { name, recordVersion, customKey } = definition;
+  const suffix = (definition.effectiveHitboxes ?? definition.hitboxes) === 'forgiving' ? ':forgiving' : '';
+  if (customKey) return 'sizable-custom-best:' + customKey + suffix;
+  return `sizable-best:${name}${recordVersion ? ':v' + recordVersion : ''}${suffix}`;
 }
 
-function readBest() {
-  const key = recordKey();
+function readBest(definition = state.level) {
+  const key = recordKey(definition);
   if (sessionRecords.has(key)) return sessionRecords.get(key);
   try {
     const saved = Number(localStorage.getItem(key));
@@ -145,14 +166,14 @@ function captureGhost(now, final = false) {
 }
 
 function beginAttempt() {
-  if (!state.finished && !settings.open && attemptStarted === null) {
+  if (!state.finished && !settings.open && !customLibrary.open && !document.hidden && attemptStarted === null) {
     attemptStarted = performance.now();
     captureGhost(attemptStarted);
   }
 }
 
 function elapsedTime(now) {
-  return attemptStarted === null ? 0 : Math.max(0, Math.floor(((settingsOpenedAt ?? now) - attemptStarted) / 10));
+  return attemptStarted === null ? 0 : Math.max(0, Math.floor(((settingsOpenedAt ?? backgroundStartedAt ?? now) - attemptStarted) / 10));
 }
 
 function updateRunClock(now) {
@@ -160,9 +181,12 @@ function updateRunClock(now) {
   if (runClock.textContent !== value) runClock.textContent = value;
   challengeHud.hidden = !challenge;
   if (challenge) {
-    const activeTime = challenge.phase === 'playing' ? elapsedTime(now) : 0;
-    const lives = challenge.lives === null ? '' : ` · ${challenge.lives} / ${startingLives} lives`;
-    const total = `Total ${formatTime(challenge.total + activeTime)}${lives}`;
+    const { igt, rta } = runTimes(challenge, elapsedTime(now));
+    const lives = challenge.lives === null ? '' : ` · ${challenge.lives} / ${challenge.lifeLimit} lives`;
+    const clock = challenge.clock === 'both' ? `RTA ${formatTime(rta)} · IGT ${formatTime(igt)}`
+      : `${challenge.clock.toUpperCase()} ${formatTime(challenge.clock === 'igt' ? igt : rta)}`;
+    const limit = challenge.deadline ? ' / ' + formatTime(challenge.deadline) : '';
+    const total = clock + limit + lives;
     if (challengeHud.textContent !== total) challengeHud.textContent = total;
   }
 }
@@ -279,13 +303,17 @@ function updateLevelLabel() {
   const { sections, sectionLabel = 'Room', customKey, name } = state.level;
   const chamber = sections?.length > 1 ? ` / ${sectionLabel} ${state.section + 1}/${sections.length}` : '';
   level.textContent = (customKey ? name : levelTitle(state.index)) + chamber;
+  level.title = level.textContent + ' · ' + hitboxNames[state.hitboxes] + ' hitboxes';
+  element('#hitbox-profile').textContent = hitboxNames[state.hitboxes] + ' hitboxes for this level.';
   level.disabled = Boolean(customKey || challenge);
   element('#open-editor').disabled = Boolean(challenge);
-  runMenu.hidden = Boolean(customKey);
+  element('#custom-levels').disabled = Boolean(challenge);
+  runMenu.hidden = Boolean(customKey && !challenge);
   runMenu.textContent = challenge ? 'End campaign run' : 'Campaign runs';
-  element('#open-editor').textContent = customKey ? 'Back to editor' : 'Level editor';
+  element('#open-editor').textContent = customKey ? (fromCustomLibrary ? 'Back to levels' : 'Back to editor') : 'Level editor';
   for (const [index, button] of [...levelList.children].entries()) {
     button.setAttribute('aria-current', String(!customKey && index === state.index));
+    button.title = hitboxNames[rooms[index].hitboxes ?? 'legacy'] + ' hitboxes';
   }
 }
 
@@ -418,7 +446,7 @@ function showGame() {
   document.documentElement.setAttribute('data-playing', '');
 }
 
-async function openEditor() {
+async function openEditor(remix = null) {
   if (challenge) return;
   const fromCampaign = !state.level.customKey;
   try {
@@ -429,14 +457,7 @@ async function openEditor() {
         showGame();
         load(campaignRun.state.index, null, definition);
       }, () => {
-        onPlaytestClear = null;
-        showGame();
-        if (campaignRun) {
-          ({ state, attemptStarted, recording, raceGhost, ghostCursor } = campaignRun);
-          if (attemptStarted !== null) attemptStarted += performance.now() - campaignRun.pausedAt;
-          campaignRun = null;
-        }
-        preparePlayView();
+        resumeCampaign();
         element('#open-editor').focus({ preventScroll: true });
       });
     }
@@ -444,13 +465,159 @@ async function openEditor() {
     report('Could not open the editor. Refresh and try again.');
     return;
   }
-  if (fromCampaign) campaignRun = { state, attemptStarted, recording, raceGhost, ghostCursor, pausedAt: performance.now() };
+  if (fromCampaign) rememberCampaign();
   setPicker(false);
   playSurface.hidden = true;
   document.documentElement.removeAttribute('data-playing');
-  editor.show();
+  editor.show(remix);
 }
-element('#open-editor').addEventListener('click', openEditor);
+
+function rememberCampaign() {
+  campaignRun = { state, attemptStarted, recording, raceGhost, ghostCursor, pausedAt: performance.now() };
+}
+
+function resumeCampaign() {
+  onPlaytestClear = null;
+  fromCustomLibrary = false;
+  showGame();
+  if (campaignRun) {
+    ({ state, attemptStarted, recording, raceGhost, ghostCursor } = campaignRun);
+    if (attemptStarted !== null) attemptStarted += performance.now() - campaignRun.pausedAt;
+    campaignRun = null;
+  }
+  preparePlayView();
+}
+
+function getDrafts() {
+  try { return savedDrafts(localStorage); } catch { return []; }
+}
+
+function customDefinition(draft) {
+  return { ...compileLevel(draft.level), customKey: draft.id + ':' + draft.revision };
+}
+
+function loadPublicLevels() {
+  if (!catalogueLoad) {
+    catalogueLoad = fetch(new URL('./public-levels.json', import.meta.url)).then(async response => {
+      if (!response.ok) throw new Error('Could not load the public catalogue.');
+      const entries = readPublishedLevels(await response.json());
+      publicEntries = entries.map(entry => ({
+        key: 'public:' + entry.id + ':' + entry.revision, index: null,
+        label: entry.level.name + ' · r' + entry.revision,
+        author: entry.author,
+        level: { ...entry.level, source: (entry.level.name + ' by ' + entry.author + ' (r' + entry.revision + ')').slice(0, 150) },
+        definition: { ...compileLevel(entry.level), customKey: 'public:' + entry.id + ':' + entry.revision, allowHitboxOverride: false },
+      }));
+      return publicEntries;
+    }).catch(error => {
+      catalogueLoad = null;
+      throw error;
+    });
+  }
+  return catalogueLoad;
+}
+
+function playLibraryLevel(definition) {
+  closeCustomLibrary();
+  if (!state.level.customKey) rememberCampaign();
+  onPlaytestClear = null;
+  fromCustomLibrary = true;
+  load(campaignRun.state.index, null, definition);
+}
+
+function remixLibraryLevel(level) {
+  closeCustomLibrary();
+  if (state.level.customKey) resumeCampaign();
+  void openEditor(level);
+}
+
+function downloadLevel(level) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(level, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = (level.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sizable-level') + '.sizable.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function showPublicLevels() {
+  const status = element('#public-level-status');
+  status.textContent = 'Loading public levels…';
+  try {
+    const levels = await loadPublicLevels();
+    status.textContent = levels.length ? '' : 'No public releases yet.';
+    element('#public-level-list').replaceChildren(...levels.map(entry => {
+      const row = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent = entry.label + ' by ' + entry.author + ' · ' + hitboxNames[entry.level.hitboxes] + ' hitboxes';
+      row.append(name);
+      for (const [label, action] of [
+        ['Play', () => playLibraryLevel(entry.definition)], ['Download', () => downloadLevel(entry.level)],
+        ['Remix', () => remixLibraryLevel(entry.level)],
+      ]) {
+        const button = document.createElement('button');
+        button.textContent = label;
+        button.addEventListener('click', action);
+        row.append(button);
+      }
+      return row;
+    }));
+  } catch {
+    status.textContent = 'The public catalogue could not be loaded. Local levels are still available.';
+  }
+}
+
+function closeCustomLibrary() {
+  if (!customLibrary.open) return;
+  if (attemptStarted !== null && settingsOpenedAt !== null) attemptStarted += performance.now() - settingsOpenedAt;
+  settingsOpenedAt = null;
+  customLibrary.close();
+}
+
+function openCustomLibrary() {
+  if (challenge || customLibrary.open) return;
+  setPicker(false);
+  const status = element('#custom-library-status');
+  const list = element('#custom-library-list');
+  const drafts = getDrafts();
+  status.textContent = drafts.length ? 'Levels saved in this browser.' : 'Create or import a level in the editor to play it here.';
+  list.replaceChildren(...drafts.map(draft => {
+    const row = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = draft.level.name + ' · ' + hitboxNames[draft.level.hitboxes] + ' hitboxes';
+    if (draft.level.source) name.title = 'Remixed from ' + draft.level.source;
+    const play = document.createElement('button');
+    play.textContent = 'Play';
+    play.addEventListener('click', () => {
+      try {
+        playLibraryLevel(customDefinition(draft));
+      } catch (error) { status.textContent = error.message; }
+    });
+    const remix = document.createElement('button');
+    remix.textContent = 'Remix';
+    remix.addEventListener('click', () => remixLibraryLevel(draft.level));
+    row.append(name, play, remix);
+    return row;
+  }));
+  settingsOpenedAt = performance.now();
+  customLibrary.showModal();
+  void showPublicLevels();
+}
+
+function backFromCustom() {
+  if (fromCustomLibrary) {
+    resumeCampaign();
+    openCustomLibrary();
+  } else void openEditor();
+}
+
+element('#open-editor').addEventListener('click', () => state.level.customKey ? backFromCustom() : void openEditor());
+element('#custom-levels').addEventListener('click', openCustomLibrary);
+element('#custom-library-close').addEventListener('click', closeCustomLibrary);
+customLibrary.addEventListener('cancel', event => {
+  event.preventDefault();
+  closeCustomLibrary();
+});
 const restart = (ghost = null) => load(state.index, ghost, state.level);
 
 function hideRunSetup() {
@@ -458,40 +625,131 @@ function hideRunSetup() {
   runMenu.setAttribute('aria-expanded', 'false');
 }
 
-function runSelection() {
-  const [first, last] = runRange.value === 'custom' ? [runFirst.value, runLast.value] : runRange.value.split(':');
-  return { mode: runMode.value, first: Number(first), last: Number(last) };
+function refreshDraftEntries() {
+  draftEntries = getDrafts().flatMap(draft => {
+    try {
+      return [{ key: 'custom:' + draft.id, index: null, definition: customDefinition(draft), label: draft.level.name }];
+    } catch { return []; }
+  });
 }
 
-function lookupRun(mode, first, last) {
-  const key = runRecordKey(mode, first, last, rooms);
+function playlistEntry(key) {
+  if (key.startsWith('public:')) return publicEntries.find(entry => entry.key === key);
+  if (key.startsWith('custom:')) return draftEntries.find(entry => entry.key === key);
+  const index = Number(key.slice('level:'.length));
+  if (!key.startsWith('level:') || !rooms[index]) return;
+  return { key, index, definition: rooms[index], label: levelTitle(index) };
+}
+
+try {
+  const saved = JSON.parse(localStorage.getItem(playlistKey));
+  if (Array.isArray(saved)) playlist = saved.filter(key => typeof key === 'string').slice(0, 100);
+} catch { /* Start with an empty playlist. */ }
+
+function renderPlaylist() {
+  const source = element('#playlist-source');
+  const previous = source.value;
+  source.replaceChildren(...rooms.map((_, index) => new Option(levelTitle(index), 'level:' + index)),
+    ...draftEntries.map(entry => new Option('Custom · ' + entry.label, entry.key)),
+    ...publicEntries.map(entry => new Option('Public · ' + entry.label, entry.key)));
+  if ([...source.options].some(option => option.value === previous)) source.value = previous;
+  element('#playlist-order').replaceChildren(...playlist.map((key, index) => {
+    const item = document.createElement('li');
+    const label = document.createElement('span');
+    label.textContent = playlistEntry(key)?.label ?? 'Unavailable level';
+    item.append(label);
+    for (const [text, title, other] of [['↑', 'Move earlier', index - 1], ['↓', 'Move later', index + 1], ['×', 'Remove', null]]) {
+      const button = document.createElement('button');
+      button.textContent = text;
+      button.type = 'button';
+      button.setAttribute('aria-label', title + ' ' + label.textContent);
+      button.disabled = other !== null && (other < 0 || other >= playlist.length);
+      button.addEventListener('click', () => {
+        if (other === null) playlist.splice(index, 1);
+        else [playlist[index], playlist[other]] = [playlist[other], playlist[index]];
+        savePlaylist();
+      });
+      item.append(button);
+    }
+    return item;
+  }));
+  element('#playlist-add').disabled = playlist.length === 100;
+}
+
+function savePlaylist() {
+  try { localStorage.setItem(playlistKey, JSON.stringify(playlist)); } catch { /* Keep the list for this session. */ }
+  renderPlaylist();
+  updateRunSetup();
+}
+
+element('#playlist-add').addEventListener('click', () => {
+  if (playlist.length < 100) playlist.push(element('#playlist-source').value);
+  savePlaylist();
+});
+
+function runSelection() {
+  const customOrder = runRange.value === 'playlist';
+  const entries = customOrder ? playlist.map(playlistEntry) : null;
+  const [first, last] = customOrder ? [0, playlist.length - 1]
+    : runRange.value === 'custom' ? [runFirst.value, runLast.value] : runRange.value.split(':');
+  const mode = runMode.value;
+  const input = runLifeLimit.value === '' ? (mode === 'lives' ? startingLives : 0) : runLifeLimit.valueAsNumber;
+  return { mode, first: Number(first), last: Number(last), clock: runClockMode.value, entries,
+    lifeLimit: mode === 'pb' ? 1 : input === 0 ? null : input,
+    deadline: Math.round((runDeadline.value === '' ? 0 : runDeadline.valueAsNumber) * 6000), hitboxes: runHitboxes.value };
+}
+
+function lookupRun({ mode, first, last, entries, ...options }) {
+  const config = entries ? entries.map(entry => entry.definition) : rooms;
+  const identity = entries ? ':' + JSON.stringify(entries.map(entry => entry.definition.customKey ?? entry.key)) : '';
+  const key = runRecordKey(mode, first, last, config, options) + identity;
   let stored;
   try { stored = JSON.parse(localStorage.getItem(key)); } catch { /* Keep records in memory if storage is unavailable. */ }
   return { key, ...readRunResult(runRecords.get(key) ?? stored, last - first + 1) };
 }
 
 function updateRunSetup() {
-  const { mode, first, last } = runSelection();
+  const selection = runSelection();
+  const { mode, first, last, clock, hitboxes, entries } = selection;
+  element('#run-playlist').hidden = entries === null;
   element('#run-custom-range').hidden = runRange.value !== 'custom';
-  element('#run-rules').textContent = mode === 'lives'
-    ? 'Five lives for the whole range. Dying or resetting an active attempt costs one life.'
-    : 'Unlimited retries. Every attempt counts toward your total.';
-  element('#run-start').disabled = first > last;
+  runLifeLimit.disabled = mode === 'pb';
+  const clockRule = clock === 'igt' ? 'IGT counts play and retries. Pauses are excluded.'
+    : clock === 'rta' ? 'RTA counts everything from Start, including pauses.'
+      : 'Both clocks are shown. RTA ranks the result and sets any deadline.';
+  const rules = mode === 'pb' ? 'Beat each saved level time on the first attempt. ' : '';
+  const pinned = hitboxes === 'level' ? '' : ' Original releases keep their rules.';
+  element('#run-rules').textContent = rules + clockRule + pinned;
+  const invalid = !runLifeLimit.disabled && !runLifeLimit.checkValidity() || !runDeadline.checkValidity();
+  element('#run-start').disabled = first > last || invalid;
   const bestSplits = element('#run-best-splits');
   bestSplits.hidden = true;
   bestSplits.open = false;
-  if (first > last) {
-    element('#run-record').textContent = 'Choose an end level at or after the start.';
+  if (first > last || entries?.some(entry => !entry)) {
+    element('#run-start').disabled = true;
+    element('#run-record').textContent = entries ? 'Add playable levels to the list.' : 'Choose an end level at or after the start.';
     element('#run-latest').textContent = '';
     return;
   }
-  const { best, latest } = lookupRun(mode, first, last);
+  if (invalid) {
+    element('#run-record').textContent = 'Check the lives and time-limit fields.';
+    element('#run-latest').textContent = '';
+    return;
+  }
+  const missing = mode === 'pb' && (entries?.map(entry => entry.definition) ?? rooms.slice(first, last + 1)).some(room => readBest(runDefinition(room, hitboxes)) === null);
+  if (missing) {
+    element('#run-start').disabled = true;
+    element('#run-record').textContent = 'Set a personal best on each selected level first.';
+    element('#run-latest').textContent = '';
+    return;
+  }
+  const { best, latest } = lookupRun(selection);
   element('#run-record').textContent = best ? 'Best total ' + formatTime(best.total) : 'No completed run yet.';
   element('#run-latest').textContent = latest
     ? `Last run ${formatTime(latest.total)} · ${latest.splits.length}/${last - first + 1} cleared` : '';
   if (best) {
     bestSplits.hidden = false;
-    renderRunSplits(bestSplits, best.splits, first);
+    renderRunSplits(bestSplits, best.splits, first, undefined, entries, clock === 'both' ? best.igtSplits : null);
   }
 }
 
@@ -503,19 +761,32 @@ for (let first = 0; first < rooms.length; first += 10) {
   if (last + 1 !== rooms.length || first !== 0) rangeOption(`Levels ${first + 1}–${last + 1}`, first, last);
 }
 runRange.add(new Option('Custom range', 'custom'));
+runRange.add(new Option('Build a playlist', 'playlist'));
 for (const index of rooms.keys()) {
   runFirst.add(new Option(String(index + 1), index));
   runLast.add(new Option(String(index + 1), index));
 }
 runLast.value = rooms.length - 1;
-for (const select of [runMode, runRange, runFirst, runLast]) select.addEventListener('change', updateRunSetup);
+for (const field of [runMode, runRange, runFirst, runLast, runClockMode, runLifeLimit, runDeadline, runHitboxes]) field.addEventListener('change', updateRunSetup);
 
-function startRun({ mode, first, last }) {
-  const run = beginRun(mode, first, last, rooms.length);
+function runDefinition(room, choice) {
+  return room.allowHitboxOverride && choice && choice !== 'level' ? { ...room, effectiveHitboxes: choice } : room;
+}
+
+function startRun({ mode, first, last, entries = null, ...options }) {
+  const definitions = entries?.map(entry => entry.definition) ?? rooms.slice(first, last + 1);
+  const targets = mode === 'pb' ? definitions.map(room => readBest(runDefinition(room, options.hitboxes))) : [];
+  const run = beginRun(mode, first, last, entries?.length ?? rooms.length, { ...options, startedAt: Date.now(), targets });
   if (!challenge) returnLevel = state.index;
-  challenge = run;
-  load(first);
-  report(runModes[mode] + ' · Levels ' + (first + 1) + '–' + (last + 1));
+  challenge = { ...run, entries, hitboxes: options.hitboxes ?? 'level' };
+  loadRunLevel();
+  report(runModes[mode] + (entries ? ' · Custom playlist' : ' · Levels ' + (first + 1) + '–' + (last + 1)));
+}
+
+function loadRunLevel() {
+  const entry = challenge.entries?.[challenge.level];
+  const index = entry ? entry.index ?? returnLevel : challenge.level;
+  load(index, null, runDefinition(entry?.definition ?? rooms[index], challenge.hitboxes));
 }
 
 function exitRun() {
@@ -530,14 +801,27 @@ runMenu.addEventListener('click', () => {
   }
   runSetup.hidden = !runSetup.hidden;
   runMenu.setAttribute('aria-expanded', String(!runSetup.hidden));
-  if (!runSetup.hidden) updateRunSetup();
+  if (!runSetup.hidden) {
+    refreshDraftEntries();
+    renderPlaylist();
+    updateRunSetup();
+    void loadPublicLevels().then(() => {
+      if (!runSetup.hidden) { renderPlaylist(); updateRunSetup(); }
+    }).catch(() => {});
+  }
 });
-element('#run-start').addEventListener('click', () => startRun(runSelection()));
+element('#run-start').addEventListener('click', () => {
+  updateRunSetup();
+  if (!element('#run-start').disabled) startRun(runSelection());
+});
 runExit.addEventListener('click', exitRun);
 
-function renderRunSplits(details, splits, first, unfinished) {
-  const times = splits.map((time, index) => `Level ${first + index + 1} · ${formatTime(time)}`);
-  if (unfinished !== undefined) times.push(`Level ${first + splits.length + 1} unfinished · ${formatTime(unfinished)}`);
+function renderRunSplits(details, splits, first, unfinished, entries = null, igtSplits = null) {
+  const label = index => entries?.[index]?.label ?? `Level ${first + index + 1}`;
+  const times = splits.map((time, index) => igtSplits?.[index] !== undefined
+    ? `${label(index)} · RTA ${formatTime(time)} · IGT ${formatTime(igtSplits[index])}`
+    : `${label(index)} · ${formatTime(time)}`);
+  if (unfinished !== undefined) times.push(`${label(splits.length)} unfinished · ${formatTime(unfinished)}`);
   details.querySelector('ol').replaceChildren(...times.map(time => {
     const li = document.createElement('li');
     li.textContent = time;
@@ -546,7 +830,11 @@ function renderRunSplits(details, splits, first, unfinished) {
 }
 
 function showRunFinish() {
-  const { phase, first, last, splits, mode, lives, total, levelTime, deaths } = challenge;
+  const { phase, first, last, clock, mode, lives, deaths, reason, entries } = challenge;
+  const real = clock !== 'igt';
+  const splits = real ? challenge.wallSplits : challenge.splits;
+  const total = real ? challenge.wallTotal : challenge.total;
+  const levelTime = real && phase === 'failed' ? total - challenge.wallSplitStart : splits.at(-1) ?? challenge.levelTime;
   const final = phase !== 'between';
   const success = phase === 'cleared';
   recordMessage.hidden = true;
@@ -555,18 +843,19 @@ function showRunFinish() {
   raceResult.hidden = true;
   element('#retry').hidden = true;
   runExit.hidden = !final;
-  element('#finish-level').textContent = `${runModes[mode]} · Levels ${first + 1}–${last + 1}`;
-  element('#result').textContent = success ? 'Run cleared!' : final ? 'Out of lives' : 'Level cleared!';
+  element('#finish-level').textContent = `${runModes[mode]} · ${entries ? 'Custom playlist' : 'Levels ' + (first + 1) + '–' + (last + 1)}`;
+  element('#result').textContent = success ? 'Run cleared!' : final ? reason : 'Level cleared!';
   const lossLabel = mode === 'lives' ? 'Lives lost ' : 'Retries ';
   element('#finish-time').textContent = final
     ? `Total ${formatTime(total)} · ${splits.length}/${last - first + 1} cleared · ${lossLabel}${deaths}`
-    : `Level ${challenge.level + 1} ${formatTime(levelTime)} · Total ${formatTime(total)}`;
+    : `${entries?.[challenge.level]?.label ?? 'Level ' + (challenge.level + 1)} ${formatTime(levelTime)} · Total ${formatTime(total)}`;
   element('#next').textContent = final ? 'Run again' : 'Next level';
   runSplits.hidden = !final;
   runSplits.open = false;
   if (final) {
-    renderRunSplits(runSplits, splits, first, success ? undefined : levelTime);
-    const previous = lookupRun(mode, first, last);
+    renderRunSplits(runSplits, splits, first, success ? undefined : levelTime, entries, clock === 'both' ? challenge.splits : null);
+    if (clock === 'both') element('#finish-time').textContent += ' · IGT ' + formatTime(challenge.total);
+    const previous = lookupRun(challenge);
     const { latest, best, improved } = addRunResult(previous, challenge);
     const results = { latest, best };
     runRecords.set(previous.key, results);
@@ -664,7 +953,20 @@ settingsToggle.addEventListener('click', () => {
   setPicker(false);
   settingsOpenedAt = performance.now();
   settings.showModal();
+  drawHitboxSample();
   settingsToggle.setAttribute('aria-expanded', 'true');
+});
+try {
+  if (localStorage.getItem(defaultHitboxKey) === 'legacy') hitboxDefault.value = 'legacy';
+  const overlay = localStorage.getItem('sizable-hitbox-overlay');
+  if (['off', 'active', 'compare'].includes(overlay)) hitboxOverlay.value = overlay;
+} catch { /* Use the defaults when storage is unavailable. */ }
+hitboxDefault.addEventListener('change', () => {
+  try { localStorage.setItem(defaultHitboxKey, hitboxDefault.value); } catch { /* Keep the browser default. */ }
+});
+hitboxOverlay.addEventListener('change', () => {
+  try { localStorage.setItem('sizable-hitbox-overlay', hitboxOverlay.value); } catch { /* Keep the view for this session. */ }
+  drawHitboxSample();
 });
 element('#resume').addEventListener('click', closeSettings);
 settings.addEventListener('cancel', event => {
@@ -686,13 +988,13 @@ element('#next').addEventListener('click', () => {
   if (challenge) {
     if (challenge.phase === 'between') {
       nextRunLevel(challenge);
-      load(challenge.level);
+      loadRunLevel();
     } else startRun(challenge);
-  } else if (state.level.customKey) void openEditor();
+  } else if (state.level.customKey) backFromCustom();
   else load((state.index + 1) % rooms.length);
 });
 function requestJump() {
-  if (settings.open || state.finished || state.choices || !levelList.hidden) return false;
+  if (settings.open || customLibrary.open || state.finished || state.choices || !levelList.hidden) return false;
   beginAttempt();
   jump = true;
   return true;
@@ -751,7 +1053,7 @@ window.addEventListener('keydown', event => {
     if (!event.repeat && requestJump()) keys.add(code);
     return;
   }
-  if (settings.open) return;
+  if (settings.open || customLibrary.open) return;
   if (!levelList.hidden) {
     if (['ArrowUp', 'ArrowDown', 'Escape'].includes(code)) {
       event.preventDefault();
@@ -785,7 +1087,16 @@ window.addEventListener('keyup', event => {
   keys.delete(event.code);
   endResize(event.code, true);
 });
-window.addEventListener('blur', () => { keys.clear(); pointers.clear(); resizeHolds.clear(); jump = false; });
+window.addEventListener('blur', clearHeldControls);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    backgroundStartedAt = settings.open || customLibrary.open ? null : performance.now();
+    clearHeldControls();
+  } else if (backgroundStartedAt !== null) {
+    if (attemptStarted !== null) attemptStarted += performance.now() - backgroundStartedAt;
+    backgroundStartedAt = null;
+  }
+});
 
 function drawBox({ x, y, w, h }, color, edge = color, glow = 0) {
   ctx.save();
@@ -849,7 +1160,7 @@ function drawGhost({ x, y, w, h }) {
 
 function drawRaceGhost(now) {
   if (!raceGhost || state.finished) return;
-  const elapsed = attemptStarted === null ? 0 : (settingsOpenedAt ?? now) - attemptStarted;
+  const elapsed = attemptStarted === null ? 0 : (settingsOpenedAt ?? backgroundStartedAt ?? now) - attemptStarted;
   const { frames } = raceGhost;
   if (elapsed > frames[frames.length - 1][0] + 300) return;
   while (ghostCursor + 1 < frames.length && frames[ghostCursor + 1][0] <= elapsed) ghostCursor++;
@@ -867,18 +1178,68 @@ function drawRaceGhost(now) {
   ctx.restore();
 }
 
-function drawSpikes({ x, y, w, h }) {
-  const teeth = Math.ceil(w / cell);
+function tracePolygon(context, polygon) {
+  context.moveTo(...polygon[0]);
+  for (const point of polygon.slice(1)) context.lineTo(...point);
+  context.closePath();
+}
+
+function drawSpikes(box) {
   ctx.fillStyle = palette.red;
   ctx.beginPath();
-  for (let index = 0; index < teeth; index++) {
-    const left = x + index * w / teeth;
-    const right = x + (index + 1) * w / teeth;
-    ctx.moveTo(left, y + h);
-    ctx.lineTo((left + right) / 2, y);
-    ctx.lineTo(right, y + h);
-  }
+  for (const polygon of hazardOutline('spikes', box)) tracePolygon(ctx, polygon);
   ctx.fill();
+}
+
+function drawHazardBounds(context, type, box, mode) {
+  context.lineWidth = 1.5;
+  if (mode !== 'forgiving') {
+    context.strokeStyle = '#ff82b3';
+    context.setLineDash([4, 3]);
+    context.strokeRect(box.x, box.y, box.w, box.h);
+  }
+  if (mode !== 'legacy') {
+    context.strokeStyle = '#88ff9e';
+    context.setLineDash([]);
+    context.beginPath();
+    if (type === 'burner') tracePolygon(context, hazardOutline(type, box));
+    else for (const polygon of hazardOutline(type, box)) tracePolygon(context, polygon);
+    context.stroke();
+  }
+  context.setLineDash([]);
+}
+
+function drawHitboxSample() {
+  const sample = element('#hitbox-sample');
+  sample.hidden = hitboxOverlay.value === 'off';
+  element('#hitbox-legend').hidden = sample.hidden;
+  if (sample.hidden) return;
+  const guide = sample.getContext('2d');
+  guide.fillStyle = '#0c1221';
+  guide.fillRect(0, 0, sample.width, sample.height);
+  const mode = hitboxOverlay.value === 'compare' ? 'compare' : state.hitboxes;
+  drawHazardBounds(guide, 'spikes', { x: 20, y: 24, w: 90, h: 28 }, mode);
+  drawHazardBounds(guide, 'burner', { x: 158, y: 11, w: 58, h: 41 }, mode);
+  guide.fillStyle = '#f2f5ff';
+  guide.font = '13px system-ui';
+  guide.fillText('Spikes', 45, 70);
+  guide.fillText('Burner', 166, 70);
+}
+
+function drawHitboxOverlay(room) {
+  if (hitboxOverlay.value === 'off') return;
+  ctx.save();
+  ctx.strokeStyle = '#87e5ff';
+  ctx.lineWidth = 1.2;
+  const triggers = [room.flag, room.plate, room.timed, room.button, ...state.pickups.filter(item => !item.collected),
+    ...gravityZones(room)];
+  for (const box of [state.player, ...collisionBoxes(state), ...triggers]) {
+    if (box) ctx.strokeRect(box.x, box.y, box.w, box.h);
+  }
+  const mode = hitboxOverlay.value === 'compare' ? 'compare' : state.hitboxes;
+  for (const spikes of room.spikes || []) drawHazardBounds(ctx, 'spikes', spikes, mode);
+  if (room.burner && (burnerActive(state) || mode === 'compare')) drawHazardBounds(ctx, 'burner', room.burner, mode);
+  ctx.restore();
 }
 
 function drawCircuit({ switches, clues }) {
@@ -967,17 +1328,22 @@ function drawRoomObjects(room) {
     ctx.textAlign = 'center';
     ctx.fillText('↔', block.x + block.w / 2, block.y + block.h / 2 + 7);
   }
+  for (const pickup of state.pickups) {
+    if (pickup.collected) continue;
+    const color = pickup.kind === 'speed' ? palette.player : palette.flag;
+    drawBox(pickup, palette.shade, color, palette.glow);
+    ctx.fillStyle = color;
+    ctx.font = 'bold 16px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(pickup.kind === 'speed' ? '>>' : '^', pickup.x + pickup.w / 2, pickup.y + pickup.h - 3);
+  }
   if (room.burner) {
     const { x, y, w, h } = room.burner;
     drawBox({ x, y: y + h - 5, w, h: 5 }, palette.specialShade, palette.special);
     if (burnerActive(state)) {
       ctx.fillStyle = palette.red;
       ctx.beginPath();
-      ctx.moveTo(x, y + h - 5);
-      ctx.lineTo(x + w * 0.40, y + h * 0.24);
-      ctx.lineTo(x + w * 0.51, y + h * 0.47);
-      ctx.lineTo(x + w * 0.72, y);
-      ctx.lineTo(x + w, y + h - 5);
+      tracePolygon(ctx, hazardOutline('burner', room.burner));
       ctx.fill();
     }
   }
@@ -1115,6 +1481,7 @@ function draw(now) {
     ctx.fillRect(0, 0, width, roomHeight);
     ctx.restore();
   }
+  drawHitboxOverlay(room);
   drawCelebration(now);
 }
 
@@ -1130,10 +1497,20 @@ function frame(now) {
     requestAnimationFrame(frame);
     return;
   }
+  if (challenge?.deadline && (challenge.phase === 'playing' || challenge.phase === 'between')) {
+    const times = runTimes(challenge, elapsedTime(now));
+    if (times[challenge.clock === 'igt' ? 'igt' : 'rta'] >= challenge.deadline) {
+      failRun(challenge, elapsedTime(now), 'Time limit reached');
+      closeSettings();
+      state.finished = true;
+      clearHeldControls();
+      showRunFinish();
+    }
+  }
   repeatResize(now);
   while (accumulator >= 1 / 120) {
     accumulator -= 1 / 120;
-    if (attemptStarted === null || state.finished || settings.open) continue;
+    if (attemptStarted === null || state.finished || settings.open || customLibrary.open || document.hidden) continue;
     const held = [...pointers.values()];
     const left = keys.has('KeyA') || held.includes('left');
     const right = keys.has('KeyD') || held.includes('right');
@@ -1141,7 +1518,11 @@ function frame(now) {
     const gateTime = state.gateTime;
     const exitWasOpen = state.exitOpen;
     const wasPressing = state.pressing;
+    const speedBefore = state.boost.speed;
+    const jumpBefore = state.boost.jump;
     const outcome = tick(state, Number(right) - Number(left), jump, 1 / 120);
+    if (state.boost.speed > speedBefore) report('Speed boost');
+    if (state.boost.jump > jumpBefore) report('Jump boost');
     if (gateWasOpen !== state.opened) playCue(!state.opened && (state.room.timed || state.room.gateDuration || state.room.plate) ? 'close' : 'switch');
     if (state.room.exitGate && !state.opened && state.pressing && !wasPressing) report('Flip the route switch to power this switch.');
     if (exitWasOpen !== state.exitOpen) playCue(state.exitOpen ? 'switch' : 'close');
@@ -1172,8 +1553,8 @@ function frame(now) {
       }
     }
   }
+  if (challenge || !state.finished) updateRunClock(now);
   if (!state.finished) {
-    updateRunClock(now);
     if (!settings.open) captureGhost(now);
   }
   if (status.textContent && now > messageUntil) status.textContent = '';

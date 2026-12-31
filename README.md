@@ -1,6 +1,6 @@
 # Sizable
 
-Sizable is a browser puzzle platformer about resizing a cube to find a route. The [live campaign](https://swon404.github.io/Sizable/) has 30 levels, including bonus levels 10, 20, and 30.
+Sizable is a browser puzzle platformer about resizing a cube to find a route. The [live campaign](https://swon404.github.io/Sizable/) has 32 levels, including bonus levels 10, 20, and 30.
 
 ## Play
 
@@ -12,13 +12,21 @@ Clear a level to save a best time and ghost in your browser. Choose **Race best 
 
 ## Campaign runs
 
-Open **Campaign runs** in Settings and choose **Five Lives** or **Time Trial**. Select all levels, a preset range, or a custom start and end. The total adds every attempt, including retries, and pauses between level clears. Five Lives spends one life on a death or a reset after you start an attempt. The fastest completion and latest result are saved in this browser for each mode and exact range.
+Open **Campaign runs** in Settings. Pick a range or assemble an ordered playlist of numbered levels and saved customs. Choose lives, a deadline, and **IGT**, **RTA**, or both. IGT includes every active attempt and pauses in menus. RTA runs from Start through pauses and retries. Both displays both clocks and ranks by RTA. **One-attempt PB** requires a saved time on each selected level and a strictly faster first attempt on each. Records are separate for different run rules and level revisions.
 
 ## Create a level
 
 Open **Level editor** from the game header. Choose **New level**, pick an object and tap the grid or drag to size it. Use **Select** to move an object and adjust its settings, **Erase** to remove objects, and **Pan** to scroll at higher zoom. The room toolbar adds, duplicates, and reorders rooms.
 
-The inspector configures gate timing, platform delays, switch sequence positions, and clues. A room can use one red/blue route state, with separate cargo and timed exit gates. **Test room** tries the selected room. **Playtest level** runs all rooms in order. **Back to editor** returns to the draft. Drafts save in this browser, and **Export JSON** and **Import JSON** move a copy between browsers.
+**Custom levels** next to the campaign picker lists your drafts and public releases. Public levels can be played, downloaded as JSON, or copied into a local remix. The inspector configures gate timing, platform delays, switch sequence positions, clues, and timed speed or jump pickups. A room can use one red/blue route state, with separate cargo and timed exit gates. **Test room** tries the selected room. **Playtest level** runs all rooms in order. **Back to editor** returns to the draft. Drafts save in this browser, and **Export JSON** and **Import JSON** move a copy between browsers.
+
+## Publish a level
+
+Only the maintainers publish to the public catalogue. Playtest the draft, export JSON from the editor, then run the command below from the repo. Commit the resulting catalogue change to GitHub Pages. Use the same ID and a greater revision number to release an update.
+
+```sh
+node publish-level.mjs my-level.sizable.json my-level 1 "Blaize"
+```
 
 ## Work on Sizable
 

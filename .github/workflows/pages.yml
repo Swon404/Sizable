@@ -22,14 +22,24 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/configure-pages@v5
       - name: Prepare the playable site
+        env:
+          PREVIOUS_SHA: ${{ github.event.before }}
         run: |
           mkdir -p "_site/assets/$GITHUB_SHA" _site/audio
-          for file in game.mjs physics.mjs rooms.mjs sound.mjs editor.mjs level-data.mjs runs.mjs; do
+          for file in game.mjs physics.mjs rooms.mjs sound.mjs editor.mjs level-data.mjs runs.mjs hitboxes.mjs publish-level.mjs; do
             node --check "$file"
           done
-          cp style.css game.mjs physics.mjs rooms.mjs sound.mjs editor.mjs level-data.mjs runs.mjs "_site/assets/$GITHUB_SHA/"
+          if git cat-file -e "${PREVIOUS_SHA}:public-levels.json" 2>/dev/null && [ -n "$PREVIOUS_SHA" ]; then
+            git show "${PREVIOUS_SHA}:public-levels.json" > "$RUNNER_TEMP/sizable-previous-catalogue.json"
+            node publish-level.mjs --check "$RUNNER_TEMP/sizable-previous-catalogue.json"
+          else
+            node publish-level.mjs --check
+          fi
+          cp public-levels.json style.css game.mjs physics.mjs rooms.mjs sound.mjs editor.mjs level-data.mjs runs.mjs hitboxes.mjs "_site/assets/$GITHUB_SHA/"
           sed -e "s|name=\"sizable-build\" content=\"local\"|name=\"sizable-build\" content=\"$GITHUB_SHA\"|" \
               -e "s|href=\"style.css\"|href=\"assets/$GITHUB_SHA/style.css\"|" \
               -e "s|import('./game.mjs')|import('./assets/$GITHUB_SHA/game.mjs')|" \

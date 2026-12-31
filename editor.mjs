@@ -1,7 +1,7 @@
 import { cell } from './rooms.mjs';
-import { blankRoom, circuitSymbols, compileLevel, formatVersion, makeObject, maxFileSize, maxRooms, objects, readLevel, rows } from './level-data.mjs';
+import { blankRoom, circuitSymbols, compileLevel, defaultHitboxKey, draftStoragePrefix, formatVersion, makeObject, maxFileSize, maxRooms, objects, readLevel, rows, savedDrafts } from './level-data.mjs';
 
-const storagePrefix = 'sizable:draft:';
+const storagePrefix = draftStoragePrefix;
 const newId = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -50,6 +50,7 @@ export function createEditor(root, play, close) {
       <aside class="editor-inspector" aria-label="Level and object properties">
         <h2>Level settings</h2>
         <label>Level name <input id="editor-name" maxlength="72"></label>
+        <label>Hitboxes <select id="editor-hitboxes"><option value="legacy">Original</option><option value="forgiving">Forgiving</option></select></label>
         <label>Room name <input id="editor-room-name" maxlength="60"></label>
         <label>Room hint <input id="editor-hint" maxlength="180"></label>
         <label>Width in tiles <input id="editor-room-width" type="number" min="18" max="120"></label>
@@ -77,18 +78,8 @@ export function createEditor(root, play, close) {
   const message = text => { find('status').textContent = text; };
 
   function readLibrary() {
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (!key?.startsWith(storagePrefix)) continue;
-        try {
-          const value = JSON.parse(localStorage.getItem(key));
-          if (key === storagePrefix + value.id && typeof value.revision === 'string') {
-            library.set(value.id, { ...value, level: readLevel(value.level) });
-          }
-        } catch { /* A damaged draft does not hide the rest of the library. */ }
-      }
-    } catch { storageError = true; }
+    try { for (const draft of savedDrafts(localStorage)) library.set(draft.id, draft); }
+    catch { storageError = true; }
   }
 
   function save() {
@@ -104,7 +95,12 @@ export function createEditor(root, play, close) {
       current.verified === current.revision ? 'Cleared in playtest. Saved on this device.' : 'Draft saved on this device.');
   }
 
-  function addLevel(level = { version: formatVersion, name: 'Untitled level', rooms: [blankRoom()] }) {
+  function addLevel(level) {
+    if (!level) {
+      let hitboxes = 'forgiving';
+      try { if (localStorage.getItem(defaultHitboxKey) === 'legacy') hitboxes = 'legacy'; } catch { /* Use the default. */ }
+      level = { version: formatVersion, name: 'Untitled level', hitboxes, rooms: [blankRoom()] };
+    }
     current = { id: newId(), revision: newId(), verified: null, level };
     activate(current);
     save();
@@ -116,6 +112,7 @@ export function createEditor(root, play, close) {
     current = draft;
     roomIndex = 0;
     selected = -1;
+    tool = 'select';
     drag = null;
     undo = [];
     redo = [];
@@ -193,6 +190,8 @@ export function createEditor(root, play, close) {
     find('room-list').replaceChildren(...current.level.rooms.map((item, i) => option(i, (i + 1) + ' · ' + item.name)));
     find('room-list').value = roomIndex;
     find('name').value = current.level.name;
+    find('hitboxes').value = current.level.hitboxes;
+    find('hitboxes').disabled = current.level.version === 1;
     find('room-name').value = room().name;
     find('hint').value = room().hint;
     find('room-width').value = room().columns;
@@ -209,6 +208,7 @@ export function createEditor(root, play, close) {
     canvas.toggleAttribute('data-pan', tool === 'pan');
     for (const button of find('palette').querySelectorAll('button')) {
       button.setAttribute('aria-pressed', String(button.dataset.object === tool));
+      button.disabled = current.level.version === 1 && button.dataset.object.endsWith('Pickup');
     }
     find('help').textContent = tool === 'select' ? 'Select or drag an object. Use the inspector to tune its settings.'
       : tool === 'erase' ? 'Tap or drag over an object to remove it.' : tool === 'pan' ? 'Drag to scroll the board at higher zoom.' : 'Tap to place ' + objects[tool].label.toLowerCase() + ', or drag to size it.';
@@ -226,6 +226,7 @@ export function createEditor(root, play, close) {
     });
   }
 
+  changeInput('hitboxes', input => { current.level.hitboxes = input.value; });
   changeInput('name', input => { current.level.name = input.value.trim() || 'Untitled level'; });
   changeInput('room-name', input => { room().name = input.value.trim() || 'Room ' + (roomIndex + 1); });
   changeInput('hint', input => { room().hint = input.value; });
@@ -477,6 +478,7 @@ export function createEditor(root, play, close) {
   find('copy').addEventListener('click', () => {
     const copy = structuredClone(current.level);
     copy.name = current.level.name.slice(0, 65) + ' copy';
+    copy.version = formatVersion;
     addLevel(copy);
   });
   find('delete').addEventListener('click', () => {
@@ -581,8 +583,14 @@ export function createEditor(root, play, close) {
   readLibrary();
   if (library.size) activate(library.values().next().value);
   else addLevel();
-  return { show() {
+  return { show(remix = null) {
     root.hidden = false;
+    if (remix) {
+      const copy = structuredClone(remix);
+      copy.version = formatVersion;
+      copy.name = copy.name.slice(0, 65) + ' remix';
+      addLevel(copy);
+    }
     render();
     savedMessage();
     find('close').focus({ preventScroll: true });

@@ -13,6 +13,7 @@
       <h1>Sizable</h1>
       <div class="level-picker">
         <button id="level" aria-expanded="false" aria-controls="level-list"></button>
+        <button id="custom-levels" type="button">Custom levels</button>
         <div id="level-list" class="level-list" aria-label="Choose a level" hidden></div>
       </div>
       <div class="time-panel" aria-label="Level times">
@@ -67,14 +68,28 @@
           <label hidden><input id="effects-toggle" type="checkbox" checked> Effects</label>
         </div>
         <label><input id="iphone-preview" type="checkbox"> iPhone 15 preview</label>
+        <label>New level hitboxes <select id="hitbox-default"><option value="forgiving">Forgiving</option><option value="legacy">Original</option></select></label>
+        <label>Show hitboxes <select id="hitbox-overlay"><option value="off">Off</option><option value="active">Active rules</option><option value="compare">Compare hazards</option></select></label>
+        <p id="hitbox-profile"></p>
+        <p id="hitbox-legend" hidden>Pink dashed shows original hazard bounds. Green shows forgiving outlines. Cyan marks collision and trigger areas in the room.</p>
+        <canvas id="hitbox-sample" width="250" height="88" aria-label="Original rectangular and forgiving spike and burner outlines" hidden></canvas>
         <button id="run-menu" type="button" aria-expanded="false" aria-controls="run-setup">Campaign runs</button>
         <div id="run-setup" hidden>
-          <label>Mode <select id="run-mode"><option value="lives">Five Lives</option><option value="time">Time Trial</option></select></label>
+          <label>Mode <select id="run-mode"><option value="lives">Five Lives</option><option value="time">Time Trial</option><option value="pb">One-attempt PB</option></select></label>
           <label>Levels <select id="run-range"></select></label>
           <div id="run-custom-range" hidden>
             <label>Start <select id="run-first"></select></label>
             <label>End <select id="run-last"></select></label>
           </div>
+          <div id="run-playlist" hidden>
+            <label>Add level <select id="playlist-source"></select></label>
+            <button id="playlist-add" type="button">Add to run</button>
+            <ol id="playlist-order"></ol>
+          </div>
+          <label>Run hitboxes <select id="run-hitboxes"><option value="level">Level rules</option><option value="legacy">Original on compatible levels</option><option value="forgiving">Forgiving on compatible levels</option></select></label>
+          <label>Clock <select id="run-clock-mode"><option value="igt">In-game (IGT)</option><option value="rta">Real time (RTA)</option><option value="both">Both (rank by RTA)</option></select></label>
+          <label>Lives <input id="run-life-limit" type="number" min="0" max="99" placeholder="Mode default"></label>
+          <label>Time limit (minutes) <input id="run-deadline" type="number" min="0" max="1440" step="any" placeholder="No limit"></label>
           <p id="run-rules"></p>
           <p id="run-record"></p>
           <p id="run-latest"></p>
@@ -86,6 +101,16 @@
           <button id="resume" autofocus>Back to game</button>
         </div>
       </div>
+    </dialog>
+    <dialog id="custom-library" aria-labelledby="custom-library-title">
+      <h2 id="custom-library-title">Custom levels</h2>
+      <p id="custom-library-status" role="status"></p>
+      <h3>My levels</h3>
+      <ul id="custom-library-list"></ul>
+      <h3>Public levels</h3>
+      <p id="public-level-status"></p>
+      <ul id="public-level-list"></ul>
+      <button id="custom-library-close" type="button">Back</button>
     </dialog>
     <div id="complete" class="finish-screen" role="dialog" aria-modal="true" aria-labelledby="result" hidden>
       <div class="finish-card">

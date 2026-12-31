@@ -1,4 +1,5 @@
 import { cell, normalSize, roomHeight, roomWidth, rooms } from './rooms.mjs';
+import { touchesHazard } from './hitboxes.mjs';
 
 export const normal = normalSize;
 const minimum = cell;
@@ -17,7 +18,9 @@ export function overlaps(a, b) {
 export function start(index, section = 0, level = rooms[index]) {
   const room = level.sections?.[section] ?? level;
   return {
-    index, section, level, room, width: room.width ?? roomWidth, opened: false, finished: false, through: null, choices: null,
+    index, section, level, room, hitboxes: level.effectiveHitboxes ?? level.hitboxes ?? 'legacy',
+    pickups: (room.pickups || []).map(pickup => ({ ...pickup, collected: false })),
+    boost: { speed: 0, jump: 0 }, width: room.width ?? roomWidth, opened: false, finished: false, through: null, choices: null,
     lockInput: [], lockFeedback: '',
     movable: room.movable ? { ...room.movable } : null,
     platforms: (room.platforms || []).map(platform => ({ ...platform, contact: 0, absent: 0 })),
@@ -42,6 +45,8 @@ function solids(state, through = state.through, includeMovable = true) {
   blocks.push(...state.platforms.filter(platform => !platform.absent && platform.y < roomHeight));
   return blocks;
 }
+
+export function collisionBoxes(state) { return solids(state); }
 
 function fitPush(state, shape, direction, blocks) {
   const block = state.movable;
@@ -271,10 +276,11 @@ export function tick(state, movement, jump, dt) {
   if (state.finished || state.choices) return null;
   const { player, room } = state;
   state.elapsed += dt;
+  for (const kind of ['speed', 'jump']) state.boost[kind] = Math.max(0, state.boost[kind] - dt);
   state.flash = Math.max(0, state.flash - dt);
   advanceLogs(state, dt);
   let blocks = solids(state, state.through, false);
-  const horizontal = { ...player, x: Math.min(state.width - player.w, Math.max(0, player.x + movement * speed * dt)) };
+  const horizontal = { ...player, x: Math.min(state.width - player.w, Math.max(0, player.x + movement * speed * (state.boost.speed ? 1.4 : 1) * dt)) };
   if (!state.through) {
     for (const block of blocks) {
       if (overlaps(horizontal, block)) horizontal.x = movement < 0 ? block.x + block.w : block.x - player.w;
@@ -287,7 +293,7 @@ export function tick(state, movement, jump, dt) {
     player.x = horizontal.x;
   }
   blocks = solids(state);
-  if (jump && player.grounded && !state.through) player.vy = -jumpSpeed;
+  if (jump && player.grounded && !state.through) player.vy = -jumpSpeed * (state.boost.jump ? 1.3 : 1);
   if (!state.through) {
     const lowGravity = gravityZones(room).some(zone => overlaps(player, zone));
     player.vy += (lowGravity ? gravity * 0.23 : gravity) * dt;
@@ -332,7 +338,16 @@ export function tick(state, movement, jump, dt) {
   }
   updateFloorButton(state);
   stepTriggers(state, dt);
-  if (room.spikes?.some(spike => overlaps(player, spike)) || room.burner && burnerActive(state) && overlaps(player, room.burner)) return 'hazard';
+  const hitHazard = (type, box) => overlaps(player, box) &&
+    (state.hitboxes === 'legacy' || touchesHazard(type, box, player));
+  if (room.spikes?.some(spike => hitHazard('spikes', spike)) ||
+      room.burner && burnerActive(state) && hitHazard('burner', room.burner)) return 'hazard';
+  for (const pickup of state.pickups) {
+    if (!pickup.collected && overlaps(player, pickup)) {
+      pickup.collected = true;
+      state.boost[pickup.kind] = Math.max(state.boost[pickup.kind], pickup.duration);
+    }
+  }
   if (player.y > roomHeight) return 'fall';
   if (overlaps(player, room.flag)) {
     state.finished = true;
