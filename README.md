@@ -1,6 +1,6 @@
 # Sizable
 
-Sizable is a browser puzzle platformer about resizing a cube to find a route. The [live campaign](https://swon404.github.io/Sizable/) has 55 levels, including bonus levels 10, 20, 30, 40, and 50.
+Sizable is a browser puzzle platformer about resizing a cube to find a route. The [live campaign](https://swon404.github.io/Sizable/) has 60 levels, including bonus levels 10, 20, 30, 40, 50, and 60.
 
 ## Play
 

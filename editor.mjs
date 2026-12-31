@@ -271,6 +271,10 @@ export function createEditor(root, play, close) {
       if (!(key in item)) continue;
       panel.append(inspectorInput(label, item[key], value => { item[key] = value; }, { type: 'number', min: 0.05, max: 120, step: 'any' }));
     }
+    if (item.type === 'shapeGate') {
+      panel.append(inspectorInput('Required axis (w or h)', item.axis, value => { item.axis = value; }, { required: true, pattern: '[wh]' }));
+      panel.append(inspectorInput('Required size in cells', item.sizeCells, value => { item.sizeCells = value; }, { type: 'number', min: 1, max: 14 }));
+    }
     if (item.type === 'conveyor') panel.append(inspectorInput('Belt speed (negative moves left)', item.velocity, value => { item.velocity = value; }, { type: 'number', min: -280, max: 280 }));
     if (item.type === 'spring') panel.append(inspectorInput('Launch strength', item.impulse, value => { item.impulse = value; }, { type: 'number', min: 400, max: 850 }));
     if (spec.period !== undefined) {

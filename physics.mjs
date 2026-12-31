@@ -30,9 +30,10 @@ export function start(index, section = 0, level = rooms[index]) {
   };
 }
 
-function solids(state, through = state.through, includeMovable = true) {
+function solids(state, through = state.through, includeMovable = true, shape = state.player) {
   const { room } = state;
   const blocks = [...room.stone, ...(room.springs || []), ...(room.conveyors || [])];
+  if (shape) blocks.push(...(room.shapeGates || []).filter(gate => !shapeGateOpen(shape, gate)));
   if (room.gate && !state.opened) blocks.push(room.gate);
   if (room.cargoGate && !state.cargoOpen) blocks.push(room.cargoGate);
   if (room.exitGate && !state.exitOpen) blocks.push(room.exitGate);
@@ -50,6 +51,14 @@ function solids(state, through = state.through, includeMovable = true) {
 
 export function collisionBoxes(state) { return solids(state); }
 
+export function shapeGateOpen(shape, gate) {
+  return Math.abs(shape[gate.axis] - gate.size) < 0.001;
+}
+
+function fitsShapeGates(shape, room) {
+  return !room.shapeGates?.some(gate => !shapeGateOpen(shape, gate) && overlaps(shape, gate));
+}
+
 export function speedGateOpen(state, gate) {
   return state.boost.speed > 0 || overlaps(state.player, gate) || Boolean(state.movable && overlaps(state.movable, gate));
 }
@@ -61,7 +70,7 @@ function fitPush(state, shape, direction, blocks) {
   if (direction === 'up') moved.y = shape.y - block.h;
   if (direction === 'right') moved.x = shape.x + shape.w;
   if (direction === 'left') moved.x = shape.x - block.w;
-  return fits(moved, blocks, state.width) ? moved : null;
+  return fits(moved, blocks, state.width) && !state.room.shapeGates?.some(gate => overlaps(moved, gate)) ? moved : null;
 }
 
 function setGate(state, opened) {
@@ -110,10 +119,10 @@ function prepareChoices(state) {
   const x = player.x;
   const top = { ...player, x, y: special.y - height, h: height };
   const below = { ...player, x, y: button.y - height, h: height };
-  const blocks = solids(state, false);
+  const blocks = solids(state, false, true, null);
   state.choices = {
-    top: fits(top, blocks, state.width) ? top : null,
-    below: fits(below, blocks, state.width) ? below : null,
+    top: fitsShapeGates(top, state.room) && fits(top, blocks, state.width) ? top : null,
+    below: fitsShapeGates(below, state.room) && fits(below, blocks, state.width) ? below : null,
   };
   return 'Choose where to shrink.';
 }
@@ -138,7 +147,7 @@ function resizeTo(state, axis, target) {
   const growing = size > startingSize;
   const growDown = axis === 'height' && growing && (onSpecial(state) || state.through === 'down');
   const passThrough = state.through || growDown || (axis === 'height' && growing && alignedBelow(state));
-  const blocks = solids(state, passThrough, false);
+  const blocks = solids(state, passThrough, false, null);
   if (growDown && !state.opened) blocks.push(room.button);
   const candidate = amount => {
     if (axis === 'width') return { ...player, w: amount, x: player.x + (startingSize - amount) / 2 };
@@ -148,7 +157,7 @@ function resizeTo(state, axis, target) {
   const pushDirection = axis === 'height' ? 'up' : state.movable?.x < player.x ? 'left' : 'right';
   const canResizeTo = amount => {
     const shape = candidate(amount);
-    return fits(shape, blocks, state.width) && (!state.movable || fitPush(state, shape, pushDirection, blocks));
+    return fitsShapeGates(shape, room) && fits(shape, blocks, state.width) && (!state.movable || fitPush(state, shape, pushDirection, blocks));
   };
   let achieved = size;
   if (!canResizeTo(size)) {
@@ -402,7 +411,7 @@ export function tick(state, movement, jump, dt) {
   if (state.movable) {
     const block = state.movable;
     const falling = { ...block, y: block.y + 210 * dt };
-    for (const platform of [...solids(state, false, false), ...(room.oneWays || []), player]) {
+    for (const platform of [...solids(state, false, false), ...(room.oneWays || []), ...(room.shapeGates || []), player]) {
       if (overlaps(falling, platform) && block.y + block.h <= platform.y + epsilon) falling.y = platform.y - block.h;
     }
     block.y = falling.y;

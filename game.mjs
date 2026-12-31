@@ -1,4 +1,4 @@
-import { blueBlocks, burnerActive, choose, collisionBoxes, gravityZones, resetSize, resize, speedGateOpen, start, tick } from './physics.mjs';
+import { blueBlocks, burnerActive, choose, collisionBoxes, gravityZones, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
 import { hazardOutline, hitboxNames } from './hitboxes.mjs';
@@ -1534,6 +1534,20 @@ function draw(now) {
   for (const blue of blueBlocks(room)) drawGate(blue, state.opened, '#5895ff');
   if (room.cargoGate) drawGate(room.cargoGate, !state.cargoOpen, palette.special);
   if (room.exitGate) drawGate(room.exitGate, !state.exitOpen, palette.special, state.exitOpen && state.gateTime < 0.45);
+  for (const gate of room.shapeGates || []) {
+    const passable = shapeGateOpen(state.player, gate);
+    drawGate(gate, !passable, '#ac70dc');
+    const label = (gate.axis === 'w' ? '↔' : '↕') + ' ' + gate.size / cell;
+    ctx.save();
+    ctx.font = 'bold 12px system-ui';
+    ctx.textAlign = 'center';
+    for (let y = gate.y + 9; y < gate.y + gate.h; y += 54) {
+      drawBox({ x: gate.x + gate.w / 2 - 16, y: y - 8, w: 32, h: 16 }, '#281a41', '#ddb6ff');
+      ctx.fillStyle = '#f5e6ff';
+      ctx.fillText(label, gate.x + gate.w / 2, y + 4);
+    }
+    ctx.restore();
+  }
   for (const gate of room.speedGates || []) {
     drawGate(gate, !speedGateOpen(state, gate), palette.player);
     ctx.fillStyle = palette.playerEdge;

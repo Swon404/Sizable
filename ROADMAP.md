@@ -1,6 +1,6 @@
 # Sizable roadmap
 
-**Editor available.** The campaign has 55 of the planned 100 numbered levels. The editor supports a local library, multi-room drafts, every existing object type, undo/redo, playtesting, and JSON import/export. Custom levels have their own records and ghosts for each saved revision.
+**Editor available.** The campaign has 60 of the planned 100 numbered levels. The editor supports a local library, multi-room drafts, every existing object type, undo/redo, playtesting, and JSON import/export. Custom levels have their own records and ghosts for each saved revision.
 
 ## 1. Finish testing the editor
 
@@ -20,7 +20,7 @@
 - **41–45 shipped.** Spring pads add compulsory launch points and timed aerial transfers.
 - **46–50 shipped.** One-way grates enable vertical switchbacks and cargo transfers.
 - **51–55 shipped.** Conveyor belts combine opposing routes with speed boosts, short timers, and cargo.
-- **56–60.** Combine route changes across more than one section. Give players readable clues about where a switch’s effect can be used.
+- **56–60 shipped.** Shape gates check one exact dimension and lead into the two-room Gauge House bonus.
 - **61–80.** Add time pressure where planning is already clear. Test which section and countdown lengths work on touch.
 - **81–99.** Layer reversible gates, cargo, vertical routes, and reset-sensitive platforms. Tighten the hardest rooms after playtesting.
 - **100.** Build the hardest solvable campaign finale. Require a complete verified clear on keyboard and a physical phone before calling it ready.
