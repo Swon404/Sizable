@@ -160,16 +160,49 @@ export function createEditor(root, play, close) {
     render();
   }
 
+  const palette = find('palette');
+  const categories = document.createElement('div');
+  categories.className = 'editor-categories';
+  const navigation = document.createElement('div');
+  navigation.className = 'editor-palette-navigation';
+  navigation.hidden = true;
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.textContent = 'Back';
+  back.setAttribute('aria-label', 'Back to object categories');
+  const heading = document.createElement('h3');
+  navigation.append(back, heading);
+  palette.append(categories, navigation);
+
   const groups = new Map();
+  let activeCategory;
+  back.addEventListener('click', () => {
+    groups.get(activeCategory.textContent).hidden = true;
+    navigation.hidden = true;
+    categories.hidden = false;
+    activeCategory.focus();
+  });
   for (const [type, spec] of Object.entries(objects)) {
     if (!groups.has(spec.group)) {
       const group = document.createElement('div');
       group.className = 'editor-object-group';
-      const heading = document.createElement('h3');
-      heading.textContent = spec.group;
-      group.append(heading);
+      group.hidden = true;
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', spec.group);
+      const category = document.createElement('button');
+      category.type = 'button';
+      category.textContent = spec.group;
+      category.addEventListener('click', () => {
+        activeCategory = category;
+        heading.textContent = spec.group;
+        categories.hidden = true;
+        navigation.hidden = false;
+        group.hidden = false;
+        back.focus();
+      });
+      categories.append(category);
       groups.set(spec.group, group);
-      find('palette').append(group);
+      palette.append(group);
     }
     const button = document.createElement('button');
     button.type = 'button';
@@ -201,7 +234,7 @@ export function createEditor(root, play, close) {
     find('erase-tool').setAttribute('aria-pressed', String(tool === 'erase'));
     find('pan-tool').setAttribute('aria-pressed', String(tool === 'pan'));
     canvas.toggleAttribute('data-pan', tool === 'pan');
-    for (const button of find('palette').querySelectorAll('button')) {
+    for (const button of find('palette').querySelectorAll('[data-object]')) {
       button.setAttribute('aria-pressed', String(button.dataset.object === tool));
       button.disabled = current.level.version === 1 && button.dataset.object.endsWith('Pickup');
     }

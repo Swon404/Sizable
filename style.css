@@ -166,8 +166,12 @@ main[hidden], #level-editor[hidden] { display: none; }
   background: var(--panel); border: 1px solid var(--edge); border-radius: 10px; padding: 8px;
 }
 #level-editor h2 { margin: 0 0 8px; font-size: 15px; }
-.editor-object-group h3 { margin: 8px 0 4px; color: var(--muted); font-size: 12px; }
-.editor-object-group:first-child h3 { margin-top: 0; }
+.editor-categories, .editor-object-group { display: grid; gap: 4px; }
+.editor-palette [hidden] { display: none; }
+.editor-palette-navigation { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.editor-palette-navigation h3 { margin: 0; font-size: 13px; }
+.editor-categories button, .editor-palette-navigation button { min-height: 38px; text-align: left; }
+.editor-categories button::after { content: '\203A '; float: right; color: var(--muted); }
 .editor-object-group button {
   display: block; width: 100%; min-height: 30px; padding: 4px 6px; border-radius: 5px;
   border-color: transparent; text-align: left; font-size: 12px;
@@ -196,8 +200,7 @@ main[hidden], #level-editor[hidden] { display: none; }
 @media (max-width: 950px) {
   .editor-layout { grid-template-columns: minmax(0, 1fr) 190px; }
   .editor-tools { grid-column: 1 / -1; }
-  .editor-palette { display: flex; flex-wrap: wrap; align-items: stretch; gap: 5px; }
-  .editor-object-group { flex: 1 1 115px; }
+  .editor-categories, .editor-object-group { grid-template-columns: repeat(auto-fit, minmax(108px, 1fr)); }
 }
 @media (max-width: 580px) {
   .editor-layout { grid-template-columns: minmax(0, 1fr); }
