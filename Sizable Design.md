@@ -7,7 +7,7 @@ Blaize's original notes, sketches, and concept images are kept with the local de
 ## Playable build
 
 - The game uses Canvas, native JavaScript modules, HTML, and CSS. It runs locally with `node serve.mjs` and the campaign is published via GitHub Pages. Release packaging can wait until a release decision.
-- The campaign has 40 numbered levels. Bonus Level 10 has two rooms, and Bonus Levels 20, 30, and 40 have three rooms each. Levels 11 and 21 also use two rooms. Level 21 is the first cumulative routing challenge.
+- The campaign has 45 numbered levels. Bonus Level 10 has two rooms, and Bonus Levels 20, 30, and 40 have three rooms each. Levels 11 and 21 also use two rooms. Level 21 is the first cumulative routing challenge.
 - Levels 1–8 teach resizing, gates, crate plates, timed switches, falling logs and returning quicksand, and low gravity. Levels 9–19 combine those mechanics. Levels 20–30 emphasize switching between routes, moving cargo before a change, and committing to timed paths.
 - Keyboard movement uses A/D and Space. Left/Right resize width, Down/Up resize height, and R resets size. A held resize applies once, waits briefly, then repeats. Touch landscape uses movement and resize buttons and tap-to-jump on the playfield. Portrait has a Jump button.
 - Neon is the default theme. Light is available in Settings. Solid gates are filled and passable gates use outlines. Settings include separate music and effects toggles and an iPhone 15 landscape preview.
@@ -42,6 +42,7 @@ The editor supports the current room mechanics, including a shared red/blue stat
 | Spikes, burner, lava, and fireballs | Contact causes a restart. Burners and fireballs follow timed cycles. Lava stays active. |
 | Moving platform | Carries the cube and crate along a repeating track. The editor sets travel and cycle time. |
 | Portal pair | Transfers the cube between matching numbers when the destination fits. Step away before it can activate again. |
+| Spring pad | Launches the cube as soon as it lands. Configure launch strength in the editor. |
 | Rocket | A pickup gives the next grounded jump extra lift. Its charge resets with the room. |
 
 A gate that is about to close can wait for an occupied opening to clear. A route change should give the player a readable response, such as a gate changing fill, progress lights, a visible countdown, or a sound cue.

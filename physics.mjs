@@ -32,7 +32,7 @@ export function start(index, section = 0, level = rooms[index]) {
 
 function solids(state, through = state.through, includeMovable = true) {
   const { room } = state;
-  const blocks = [...room.stone];
+  const blocks = [...room.stone, ...(room.springs || [])];
   if (room.gate && !state.opened) blocks.push(room.gate);
   if (room.cargoGate && !state.cargoOpen) blocks.push(room.cargoGate);
   if (room.exitGate && !state.exitOpen) blocks.push(room.exitGate);
@@ -398,6 +398,11 @@ export function tick(state, movement, jump, dt) {
       if (overlaps(falling, platform) && block.y + block.h <= platform.y + epsilon) falling.y = platform.y - block.h;
     }
     block.y = falling.y;
+  }
+  const spring = player.grounded && room.springs?.find(pad => standingOn(player, pad));
+  if (spring && !state.through) {
+    player.vy = -spring.impulse;
+    player.grounded = false;
   }
   usePortal(state);
   updateFloorButton(state);

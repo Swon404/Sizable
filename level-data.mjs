@@ -15,6 +15,7 @@ export const objects = {
   spikes: { label: 'Spikes', group: 'Hazards', color: '#ff4267', size: [2, 1], marker: '▲' },
   lava: { label: 'Lava', group: 'Hazards', color: '#ff733e', size: [4, 1], marker: '~' },
   fireball: { label: 'Fireball', group: 'Hazards', color: '#ff974e', size: [1, 1], marker: '*', fixed: true, travelX: 4, travelY: 0, period: 3 },
+  spring: { label: 'Spring pad', group: 'Terrain', color: '#ff8fe1', size: [2, 1], marker: '↑', impulse: 720 },
   moving: { label: 'Moving platform', group: 'Terrain', color: '#5fbdff', size: [4, 1], marker: '↔', travelX: 4, travelY: 0, period: 3 },
   portal: { label: 'Portal', group: 'Terrain', color: '#c298ff', size: [2, 2], fixed: true, pair: 1 },
   rocketPickup: { label: 'Rocket', group: 'Pickups', color: '#ffe078', size: [1, 1], marker: 'R', fixed: true },
@@ -42,7 +43,7 @@ export const objects = {
 export function makeObject(type, x, y, w = objects[type].size[0], h = objects[type].size[1]) {
   const spec = objects[type];
   const result = { type, x, y, w, h };
-  for (const field of ['delay', 'recovery', 'duration', 'text', 'travelX', 'travelY', 'period', 'pair']) {
+  for (const field of ['delay', 'recovery', 'duration', 'text', 'travelX', 'travelY', 'period', 'pair', 'impulse']) {
     if (spec[field] !== undefined) result[field] = spec[field];
   }
   return result;
@@ -88,6 +89,10 @@ export function readLevel(value) {
           if (spec[field] === undefined) continue;
           requireValid(seconds(item[field], 0.05, 120), label + ' has an invalid timer.');
           result[field] = item[field];
+        }
+        if (item.type === 'spring') {
+          requireValid(inRange(item.impulse, 400, 850), label + ' has an invalid spring strength.');
+          result.impulse = item.impulse;
         }
         if (spec.period !== undefined) {
           requireValid(inRange(item.travelX, -120, 120) && inRange(item.travelY, -rows, rows) &&
@@ -141,6 +146,7 @@ function playableRoom(room) {
       ...rect(item), kind, duration: item.duration,
     }))),
     speedGates: of('speedGate').map(rect),
+    springs: of('spring').map(item => ({ ...rect(item), impulse: item.impulse })),
     platforms: [...of('log').map(item => ({ ...rect(item), kind: 'log', delay: item.delay })),
       ...moving.map(item => ({ ...motion(item), kind: 'moving' }))],
   };

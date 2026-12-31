@@ -1320,6 +1320,13 @@ function drawRoomObjects(room) {
     ctx.restore();
   }
   room.stone.forEach(drawStone);
+  for (const pad of room.springs || []) {
+    drawBox(pad, '#713663', '#ff8fe1', palette.glow);
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 17px system-ui';
+    ctx.fillStyle = '#ffe0f6';
+    ctx.fillText('↑', pad.x + pad.w / 2, pad.y + pad.h - 2);
+  }
   for (const lava of room.lava || []) {
     drawBox(lava, '#b63719', '#ff8f36', palette.glow);
     drawBox({ ...lava, h: 3 }, '#ffbc64');

@@ -271,6 +271,7 @@ export function createEditor(root, play, close) {
       if (!(key in item)) continue;
       panel.append(inspectorInput(label, item[key], value => { item[key] = value; }, { type: 'number', min: 0.05, max: 120, step: 'any' }));
     }
+    if (item.type === 'spring') panel.append(inspectorInput('Launch strength', item.impulse, value => { item.impulse = value; }, { type: 'number', min: 400, max: 850 }));
     if (spec.period !== undefined) {
       for (const [key, title, min, max, step] of [['travelX', 'Travel columns', -120, 120, 1],
         ['travelY', 'Travel rows', -rows, rows, 1], ['period', 'Cycle seconds', 0.75, 60, 'any']]) {
