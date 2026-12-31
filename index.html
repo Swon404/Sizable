@@ -49,13 +49,13 @@
         <div class="resize-controls">
           <div class="size">
             <div class="dimension">
-              <span>Width</span><button data-resize="width,-1" aria-label="Decrease width">−</button><button data-resize="width,1" aria-label="Increase width">+</button>
+              <span>Width</span><button type="button" data-resize="width,-1" aria-label="Decrease width" title="Decrease width"><span class="resize-icon width shrink" aria-hidden="true"></span></button><button type="button" data-resize="width,1" aria-label="Increase width" title="Increase width"><span class="resize-icon width grow" aria-hidden="true"></span></button>
             </div>
             <div class="dimension">
-              <span>Height</span><button data-resize="height,-1" aria-label="Decrease height">−</button><button data-resize="height,1" aria-label="Increase height">+</button>
+              <span>Height</span><button type="button" data-resize="height,-1" aria-label="Decrease height" title="Decrease height"><span class="resize-icon height shrink" aria-hidden="true"></span></button><button type="button" data-resize="height,1" aria-label="Increase height" title="Increase height"><span class="resize-icon height grow" aria-hidden="true"></span></button>
             </div>
           </div>
-          <button id="reset-size">Reset size</button>
+          <button id="reset-size" type="button" aria-label="Reset size" title="Reset size"><span class="reset-size-icon" aria-hidden="true"></span></button>
         </div>
         <button class="jump" id="jump"><span class="control-icon leap" aria-hidden="true"></span> Jump</button>
       </div>
