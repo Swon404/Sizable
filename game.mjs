@@ -1340,6 +1340,20 @@ function drawRoomObjects(room) {
     }
     ctx.restore();
   }
+  for (const zone of room.honey || []) {
+    ctx.save();
+    ctx.globalAlpha = 0.48;
+    drawBox(zone, '#88601d', '#fbd279');
+    ctx.strokeStyle = '#f7c365';
+    for (let x = zone.x + 9; x < zone.x + zone.w; x += cell) {
+      for (let y = zone.y + 9; y < zone.y + zone.h; y += cell) {
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
   room.stone.forEach(drawStone);
   for (const panel of room.rocketPanels || []) {
     if (state.brokenPanels.has(panel)) {

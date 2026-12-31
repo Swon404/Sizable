@@ -367,8 +367,10 @@ export function tick(state, movement, jump, dt) {
   const leavesBelt = belt && jump && fits({ ...player, y: player.y - 1 }, blocks, state.width);
   const onIce = player.grounded && room.ice?.some(tile => standingOn(player, tile));
   if (player.grounded) state.sliding = Boolean(onIce);
+  const inHoney = room.honey?.some(zone => overlaps(player, zone));
   const desiredSpeed = movement * speed * (state.boost.speed ? 1.4 : 1) * (state.sliding ? 1.25 : 1);
-  if (state.sliding) {
+  if (inHoney) state.horizontalSpeed = desiredSpeed * 0.36;
+  else if (state.sliding) {
     const acceleration = onIce ? (movement ? 470 : 155) : (movement ? 840 : 85);
     const change = Math.max(-acceleration * dt, Math.min(acceleration * dt, desiredSpeed - state.horizontalSpeed));
     state.horizontalSpeed += change;
