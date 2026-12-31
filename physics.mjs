@@ -21,6 +21,7 @@ export function start(index, section = 0, level = rooms[index]) {
     index, section, level, room, hitboxes: level.effectiveHitboxes ?? level.hitboxes ?? 'legacy',
     pickups: (room.pickups || []).map(pickup => ({ ...pickup, collected: false })),
     gravityDir: 1, gravityContact: null,
+    mirrored: false, mirrorHold: 0, lastMovement: 0,
     horizontalSpeed: 0, sliding: false,
     brokenPanels: new Set(), rocketFlight: false,
     fireballs: (room.fireballs || []).map(startMotion), portalLocked: false, rocket: false,
@@ -373,7 +374,17 @@ export function tick(state, movement, jump, dt) {
   const onIce = player.grounded && room.ice?.some(tile => standingOn(player, tile));
   if (player.grounded) state.sliding = Boolean(onIce);
   const inHoney = room.honey?.some(zone => overlaps(player, zone));
-  if (inMirrorZone(state)) movement = -movement;
+  const mirrored = inMirrorZone(state);
+  if (mirrored !== state.mirrored) {
+    // A direction held across the seam must not send the player straight back out.
+    state.mirrorHold = state.lastMovement;
+    state.horizontalSpeed = 0;
+    state.mirrored = mirrored;
+  }
+  state.lastMovement = movement;
+  if (movement !== state.mirrorHold) state.mirrorHold = 0;
+  if (state.mirrorHold) movement = 0;
+  else if (mirrored) movement = -movement;
   const desiredSpeed = movement * speed * (state.boost.speed ? 1.4 : 1) * (state.sliding ? 1.25 : 1);
   if (inHoney) state.horizontalSpeed = desiredSpeed * 0.36;
   else if (state.sliding) {

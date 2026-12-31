@@ -1671,6 +1671,7 @@ export const rooms = [
   },
   {
     name: 'Refraction',
+    recordVersion: 2,
     width: wideRoomWidth,
     spawn: { x: 90, y: 396 },
     stone: [wideCeiling, box(0, 396, 414, 54), box(504, 396, 684, 54),
@@ -1683,6 +1684,7 @@ export const rooms = [
   },
   {
     name: 'False right',
+    recordVersion: 2,
     width: wideRoomWidth,
     spawn: { x: 90, y: 396 },
     stone: [wideCeiling, wideFloor, box(0, 198, 864, 36), box(864, 18, 54, 90),
@@ -1698,6 +1700,7 @@ export const rooms = [
   },
   {
     name: 'Looking glass freight',
+    recordVersion: 2,
     width: wideRoomWidth,
     spawn: { x: 90, y: 396 },
     stone: [wideCeiling, wideFloor, box(810, 216, 378, 180), box(1008, 18, 72, 180)],
@@ -1712,6 +1715,7 @@ export const rooms = [
   },
   {
     name: 'Split image',
+    recordVersion: 2,
     width: wideRoomWidth,
     spawn: { x: 90, y: 396 },
     stone: [wideCeiling, box(0, 396, 306, 54), box(306, 432, 594, 18),
@@ -1729,6 +1733,7 @@ export const rooms = [
   },
   {
     name: 'The mirror vault',
+    recordVersion: 2,
     bonus: true,
     width: wideRoomWidth,
     spawn: { x: 90, y: 396 },
@@ -1774,6 +1779,7 @@ export const rooms = [
   },
   {
     name: 'Rebound reversal',
+    recordVersion: 2,
     width: wideRoomWidth,
     spawn: { x: 90, y: 396 },
     stone: [wideCeiling, wideFloor, box(0, 216, 648, 18), box(720, 216, 468, 18),
@@ -1791,6 +1797,7 @@ export const rooms = [
   },
   {
     name: 'Viscoelastic',
+    recordVersion: 2,
     width: wideRoomWidth,
     spawn: { x: 90, y: 270 },
     stone: [wideCeiling, box(0, 270, 234, 180), box(234, 432, 756, 18),
@@ -1805,6 +1812,7 @@ export const rooms = [
   },
   {
     name: 'Critical damping',
+    recordVersion: 2,
     width: wideRoomWidth,
     spawn: { x: 90, y: 324 },
     stone: [wideCeiling, box(0, 324, 216, 126), box(216, 432, 810, 18),
@@ -1832,6 +1840,7 @@ export const rooms = [
   },
   {
     name: 'Inverted return',
+    recordVersion: 2,
     width: wideRoomWidth,
     spawn: { x: 90, y: 396 },
     stone: [wideCeiling, wideFloor, box(468, 18, 54, 306), box(720, 90, 54, 306),
@@ -1846,6 +1855,7 @@ export const rooms = [
   },
   {
     name: 'Counterweight maze',
+    recordVersion: 2,
     width: wideRoomWidth,
     spawn: { x: 90, y: 396 },
     stone: [wideCeiling, wideFloor, box(0, 198, 450, 18), box(540, 198, 648, 18),
@@ -1860,6 +1870,7 @@ export const rooms = [
   },
   {
     name: 'Polarity key',
+    recordVersion: 2,
     width: wideRoomWidth,
     spawn: { x: 90, y: 396 },
     stone: [wideCeiling, wideFloor, box(324, 18, 72, 324), box(648, 72, 54, 324),
@@ -1876,6 +1887,7 @@ export const rooms = [
   },
   {
     name: 'The impossible machine',
+    recordVersion: 2,
     bonus: true,
     sections: [
       {

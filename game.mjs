@@ -1344,7 +1344,7 @@ function drawRoomObjects(room) {
   for (const zone of room.mirrors || []) {
     ctx.save();
     ctx.globalAlpha = 0.65;
-    drawBox(zone, '#3e245c', '#de9dff');
+    drawBox(zone, '#3e245c', state.mirrored ? '#f1d0ff' : '#b475d2');
     ctx.fillStyle = '#e5abff';
     ctx.font = 'bold 15px system-ui';
     for (let x = zone.x + 8; x + 22 < zone.x + zone.w; x += 54) {
