@@ -371,7 +371,10 @@ export function tick(state, movement, jump, dt) {
   }
   if (!state.through) {
     const lowGravity = gravityZones(room).some(zone => overlaps(player, zone));
-    player.vy += (lowGravity ? gravity * 0.23 : gravity) * dt;
+    const draft = room.updrafts?.find(zone => overlaps(player, zone));
+    const pull = (lowGravity ? gravity * 0.23 : gravity) - (draft?.lift ?? 0);
+    const nextVelocity = player.vy + pull * dt;
+    player.vy = draft && pull < 0 ? Math.max(Math.min(player.vy, -220), nextVelocity) : nextVelocity;
     let y = player.y + player.vy * dt;
     if (player.vy > 0) {
       for (const ledge of room.oneWays || []) {

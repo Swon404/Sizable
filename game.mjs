@@ -1319,6 +1319,27 @@ function drawRoomObjects(room) {
     drawBox(zone, '#8168f1', '#ad9eff');
     ctx.restore();
   }
+  for (const draft of room.updrafts || []) {
+    ctx.save();
+    drawBox(draft, '#132e40', '#4d8da5');
+    ctx.beginPath();
+    ctx.rect(draft.x, draft.y, draft.w, draft.h);
+    ctx.clip();
+    ctx.strokeStyle = '#70bddb';
+    const phase = state.elapsed * 72 % 54;
+    for (let x = draft.x + cell / 2; x < draft.x + draft.w; x += cell * 2) {
+      for (let y = draft.y + 54 - phase; y < draft.y + draft.h + 12; y += 54) {
+        ctx.beginPath();
+        ctx.moveTo(x - 4, y + 9);
+        ctx.lineTo(x, y + 2);
+        ctx.lineTo(x + 4, y + 9);
+        ctx.moveTo(x, y + 2);
+        ctx.lineTo(x, y + 18);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
   room.stone.forEach(drawStone);
   for (const belt of room.conveyors || []) {
     drawBox(belt, '#5d3b31', '#ffbf76');

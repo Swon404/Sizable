@@ -271,6 +271,7 @@ export function createEditor(root, play, close) {
       if (!(key in item)) continue;
       panel.append(inspectorInput(label, item[key], value => { item[key] = value; }, { type: 'number', min: 0.05, max: 120, step: 'any' }));
     }
+    if (item.type === 'updraft') panel.append(inspectorInput('Lift strength', item.lift, value => { item.lift = value; }, { type: 'number', min: 1100, max: 2400 }));
     if (item.type === 'shapeGate') {
       panel.append(inspectorInput('Required axis (w or h)', item.axis, value => { item.axis = value; }, { required: true, pattern: '[wh]' }));
       panel.append(inspectorInput('Required size in cells', item.sizeCells, value => { item.sizeCells = value; }, { type: 'number', min: 1, max: 14 }));

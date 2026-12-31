@@ -11,6 +11,7 @@ export const objects = {
   flag: { label: 'Finish', group: 'Room', color: '#67ffc0', size: [2, 2], marker: 'F', fixed: true },
   stone: { label: 'Stone', group: 'Terrain', color: '#52618a', size: [1, 1] },
   special: { label: 'Resize-through block', group: 'Terrain', color: '#ffc155', size: [2, 2], marker: '▨' },
+  updraft: { label: 'Updraft', group: 'Terrain', color: '#83def9', size: [3, 10], marker: '⇈', lift: 1600 },
   lowGravity: { label: 'Low gravity', group: 'Terrain', color: '#aa8dff', size: [8, 8], marker: '↓' },
   spikes: { label: 'Spikes', group: 'Hazards', color: '#ff4267', size: [2, 1], marker: '▲' },
   lava: { label: 'Lava', group: 'Hazards', color: '#ff733e', size: [4, 1], marker: '~' },
@@ -46,7 +47,7 @@ export const objects = {
 export function makeObject(type, x, y, w = objects[type].size[0], h = objects[type].size[1]) {
   const spec = objects[type];
   const result = { type, x, y, w, h };
-  for (const field of ['delay', 'recovery', 'duration', 'text', 'travelX', 'travelY', 'period', 'pair', 'impulse', 'velocity', 'axis', 'sizeCells']) {
+  for (const field of ['delay', 'recovery', 'duration', 'text', 'travelX', 'travelY', 'period', 'pair', 'impulse', 'velocity', 'axis', 'sizeCells', 'lift']) {
     if (spec[field] !== undefined) result[field] = spec[field];
   }
   return result;
@@ -92,6 +93,10 @@ export function readLevel(value) {
           if (spec[field] === undefined) continue;
           requireValid(seconds(item[field], 0.05, 120), label + ' has an invalid timer.');
           result[field] = item[field];
+        }
+        if (item.type === 'updraft') {
+          requireValid(inRange(item.lift, 1100, 2400), label + ' has an invalid lift strength.');
+          result.lift = item.lift;
         }
         if (item.type === 'shapeGate') {
           requireValid(['w', 'h'].includes(item.axis) && inRange(item.sizeCells, 1, 14), label + ' has an invalid shape requirement.');
@@ -156,6 +161,7 @@ function playableRoom(room) {
     pickups: ['speed', 'jump', 'rocket'].flatMap(kind => of(kind + 'Pickup').map(item => ({
       ...rect(item), kind, duration: item.duration,
     }))),
+    updrafts: of('updraft').map(item => ({ ...rect(item), lift: item.lift })),
     shapeGates: of('shapeGate').map(item => ({ ...rect(item), axis: item.axis, size: item.sizeCells * cell })),
     speedGates: of('speedGate').map(rect),
     conveyors: of('conveyor').map(item => ({ ...rect(item), velocity: item.velocity })),
