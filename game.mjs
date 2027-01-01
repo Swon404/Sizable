@@ -794,7 +794,9 @@ function updateRunSetup() {
   bestSplits.open = false;
   if (first > last || entries?.some(entry => !entry)) {
     element('#run-start').disabled = true;
-    element('#run-record').textContent = entries ? 'Add playable levels to the list.' : 'Choose an end level at or after the start.';
+    element('#run-record').textContent = !entries ? 'Choose an end level at or after the start.'
+      : !entries.length ? 'Choose a level and tap Add to run, or choose a range under Levels.'
+        : 'Remove unavailable levels from the playlist to start.';
     element('#run-latest').textContent = '';
     return;
   }
