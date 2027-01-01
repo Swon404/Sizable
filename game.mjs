@@ -1,4 +1,4 @@
-import { blueBlocks, burnerActive, choose, collisionBoxes, gravityZones, jumpGateOpen, keyGateOpen, phasePlatformActive, phaseProgress, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
+import { blueBlocks, burnerActive, choose, collisionBoxes, finishKeyNeeded, gravityZones, jumpGateOpen, keyGateOpen, phasePlatformActive, phaseProgress, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
 import { hazardOutline, hitboxNames } from './hitboxes.mjs';
@@ -1358,13 +1358,13 @@ function drawKey(key) {
   ctx.lineWidth = 3.7;
   const shape = new Path2D('M -1 0 L 8 0 L 8 3 M 4 0 L 4 2.5 M -1.4 0 A 3.6 3.6 0 1 1 -8.6 0 A 3.6 3.6 0 1 1 -1.4 0');
   ctx.stroke(shape);
-  ctx.strokeStyle = '#ffe08b';
+  ctx.strokeStyle = key.finish ? '#a5ffda' : '#ffe08b';
   ctx.lineWidth = 2;
-  ctx.shadowColor = '#e8a94e';
+  ctx.shadowColor = key.finish ? '#54d8ab' : '#e8a94e';
   ctx.shadowBlur = 5;
   ctx.stroke(shape);
   ctx.restore();
-  drawKeyChannel(key, key.y - 2);
+  if (!key.finish) drawKeyChannel(key, key.y - 2);
 }
 
 const flameOutline = new Path2D(
@@ -1877,6 +1877,7 @@ function draw(now) {
     ctx.fillText('»', gate.x + gate.w / 2, gate.y + gate.h - 7);
   }
   const { x, y, h } = room.flag;
+  const finishLocked = finishKeyNeeded(state);
   ctx.save();
   if (y === cell) {
     ctx.translate(0, 2 * y + h);
@@ -1889,7 +1890,7 @@ function draw(now) {
   ctx.lineTo(x + 4, y + 19);
   ctx.closePath();
   ctx.clip();
-  ctx.fillStyle = palette.flag;
+  ctx.fillStyle = finishLocked ? palette.edge : palette.flag;
   ctx.fillRect(x + 4, y, 27, 19);
   ctx.fillStyle = palette.shade;
   ctx.globalAlpha = 0.45;
@@ -1899,6 +1900,18 @@ function draw(now) {
     }
   }
   ctx.restore();
+  if (finishLocked) {
+    const cx = x + 22;
+    const cy = y + h / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy - 3, 4, Math.PI, 0);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#a5ffda';
+    ctx.stroke();
+    drawBox({ x: cx - 6, y: cy - 3, w: 12, h: 9 }, '#195541', '#a5ffda');
+    ctx.restore();
+  }
   if (state.choices?.[preview]) drawGhost(state.choices[preview]);
   drawRaceGhost(now);
   drawBox(player, palette.player, state.rocket ? palette.special : palette.playerEdge, palette.glow);
@@ -1956,7 +1969,9 @@ function frame(now) {
     const jumpBefore = state.boost.jump;
     const rocketBefore = state.rocket;
     const burnerWasOff = state.elapsed === 0 || !burnerActive(state);
+    const finishWasBlocked = state.finishBlocked;
     const outcome = tick(state, Number(right) - Number(left), jump, 1 / 120);
+    if (state.finishBlocked && !finishWasBlocked) report('Collect every Finish key first.');
     if (state.room.burner && burnerWasOff && burnerActive(state)) playCue('burner');
     if (state.boost.speed > speedBefore) report('Speed boost');
     if (state.boost.jump > jumpBefore) report('Jump boost');

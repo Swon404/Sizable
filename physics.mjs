@@ -19,6 +19,7 @@ export function start(index, section = 0, level = rooms[index]) {
   const room = level.sections?.[section] ?? level;
   return {
     index, section, level, room, hitboxes: level.effectiveHitboxes ?? level.hitboxes ?? 'legacy',
+    finishBlocked: false,
     keys: (room.keys || []).map(key => ({ ...key, collected: false })),
     pickups: (room.pickups || []).map(pickup => ({ ...pickup, collected: false })),
     gravityDir: 1, gravityContact: null,
@@ -60,6 +61,10 @@ function solids(state, through = state.through, includeMovable = true, shape = s
 }
 
 export function collisionBoxes(state) { return solids(state); }
+
+export function finishKeyNeeded(state) {
+  return state.keys.some(key => key.finish && !key.collected);
+}
 
 export function keyGateOpen(state, gate) {
   return !state.keys.some(key => key.channel === gate.channel && !key.collected);
@@ -524,8 +529,13 @@ export function tick(state, movement, jump, dt) {
   if (player.y > roomHeight || player.y + player.h < 0) return 'fall';
   const ceilingFinish = room.gravityPads?.length && room.flag.y === cell;
   if ((!ceilingFinish || state.gravityDir < 0) && overlaps(player, room.flag)) {
-    state.finished = true;
-    return 'finish';
+    state.finishBlocked = finishKeyNeeded(state);
+    if (!state.finishBlocked) {
+      state.finished = true;
+      return 'finish';
+    }
+  } else {
+    state.finishBlocked = false;
   }
   return null;
 }

@@ -24,6 +24,7 @@ export const objects = {
   honey: { label: 'Honey zone', group: 'Terrain', color: '#e9a945', size: [5, 3], marker: '~' },
   mirror: { label: 'Mirror zone', group: 'Terrain', color: '#db9def', size: [6, 5], marker: 'M' },
   key: { label: 'Route key', group: 'Pickups', color: '#ffe27b', size: [1, 1], marker: 'K', fixed: true, channel: 1 },
+  finishKey: { label: 'Finish key', group: 'Pickups', color: '#a5ffda', size: [1, 1], marker: 'F', fixed: true },
   keyGate: { label: 'Key gate', group: 'Gates', color: '#ffe27b', size: [2, 8], marker: 'K', channel: 1 },
   slime: { label: 'Bouncy slime', group: 'Terrain', color: '#97ef54', size: [4, 1], marker: 'S', singleRow: true },
   ice: { label: 'Ice', group: 'Terrain', color: '#8deeff', size: [4, 1], marker: '◇', singleRow: true },
@@ -187,7 +188,8 @@ function playableRoom(room) {
     mirrors: of('mirror').map(rect),
     slime: of('slime').map(rect),
     ice: of('ice').map(rect), honey: of('honey').map(rect), quadSpikes: of('quadSpike').map(rect),
-    keys: of('key').map(item => ({ ...rect(item), channel: item.channel })),
+    keys: [...of('key').map(item => ({ ...rect(item), channel: item.channel })),
+      ...of('finishKey').map(item => ({ ...rect(item), finish: true }))],
     keyGates: of('keyGate').map(item => ({ ...rect(item), channel: item.channel })),
     phasePlatforms: of('phasePlatform').map(({ solidFor, awayFor, offset, ...item }) => ({ ...rect(item), solidFor, awayFor, offset })),
     updrafts: of('updraft').map(item => ({ ...rect(item), lift: item.lift })),
@@ -234,7 +236,7 @@ function playableRoom(room) {
   fail(!roomData.plate || roomData.movable, 'Add a crate to hold down the plate.');
   fail(!roomData.cargoGate || roomData.plate, 'A cargo gate needs a crate plate.');
   for (const gate of roomData.keyGates) fail(roomData.keys.some(key => key.channel === gate.channel), 'Each key gate needs a route key on its channel.');
-  for (const key of roomData.keys) fail(roomData.keyGates.some(gate => gate.channel === key.channel), 'Each route key needs a gate on its channel.');
+  for (const key of roomData.keys) fail(key.finish || roomData.keyGates.some(gate => gate.channel === key.channel), 'Each route key needs a gate on its channel.');
   fail(!roomData.rocketPanels.length || of('rocketPickup').length, 'A rocket panel needs a rocket pickup in this room.');
   fail(!roomData.jumpGates.length || of('jumpPickup').length, 'A jump gate needs a jump boost in this room.');
   fail(!roomData.speedGates.length || of('speedPickup').length, 'A speed gate needs a speed boost in this room.');
