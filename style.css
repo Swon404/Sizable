@@ -241,6 +241,8 @@ main[hidden], #level-editor[hidden] { display: none; }
 #level-editor button[aria-pressed="true"] { border-color: var(--accent); background: var(--page); color: var(--accent); }
 .editor-tools-bar { margin-block: 6px; }
 .editor-room-bar button, .editor-tools-bar button, .editor-inspector-actions button { min-height: 32px; font-size: 12px; }
+.editor-duplicate-directions { display: flex; gap: 4px; flex-basis: 100%; }
+.editor-duplicate-directions button { width: 40px; min-height: 40px; padding: 0; font-size: 18px; }
 .editor-board {
   overflow: auto; max-height: 69dvh; border: 1px solid var(--edge);
   border-radius: 6px; background: #10172a; overscroll-behavior: contain;

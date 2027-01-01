@@ -400,16 +400,45 @@ export function createEditor(root, play, close) {
     actions.className = 'editor-inspector-actions';
     const duplicate = document.createElement('button');
     duplicate.textContent = 'Duplicate';
-    duplicate.disabled = item.type === 'spawn' || item.type === 'flag' || room().objects.length >= 500;
-    duplicate.addEventListener('click', () => {
-      const copy = { ...item, x: clamp(item.x + 1, 0, room().columns - item.w), y: clamp(item.y + 1, 0, rows - item.h) };
+    const canDuplicate = item.type !== 'spawn' && item.type !== 'flag' && room().objects.length < 500;
+    duplicate.disabled = !canDuplicate;
+    function duplicateAt(x, y) {
+      const copy = { ...item, x, y };
       if (item.type === 'circuitSwitch' && !assignCircuit(copy)) return;
-      change(() => { selected = room().objects.push(copy) - 1; });
-    });
+      change(() => {
+        selected = room().objects.push(copy) - 1;
+        selectionPoint = { x, y };
+      });
+    }
+    duplicate.addEventListener('click', () => duplicateAt(
+      clamp(item.x + 1, 0, room().columns - item.w),
+      clamp(item.y + 1, 0, rows - item.h),
+    ));
+    const directions = document.createElement('div');
+    directions.className = 'editor-duplicate-directions';
+    directions.setAttribute('role', 'group');
+    directions.setAttribute('aria-label', 'Duplicate in a direction');
+    for (const [arrow, label, dx, dy] of [
+      ['←', 'Duplicate left', -item.w, 0],
+      ['↑', 'Duplicate up', 0, -item.h],
+      ['↓', 'Duplicate down', 0, item.h],
+      ['→', 'Duplicate right', item.w, 0],
+    ]) {
+      const x = item.x + dx;
+      const y = item.y + dy;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = arrow;
+      button.title = label;
+      button.setAttribute('aria-label', label);
+      button.disabled = !canDuplicate || x < 0 || y < 0 || x + item.w > room().columns || y + item.h > rows;
+      button.addEventListener('click', () => duplicateAt(x, y));
+      directions.append(button);
+    }
     const remove = document.createElement('button');
     remove.textContent = 'Delete object';
     remove.addEventListener('click', deleteSelected);
-    actions.append(duplicate, remove);
+    actions.append(duplicate, remove, directions);
     panel.append(actions);
   }
 
