@@ -70,7 +70,8 @@ export function createEditor(root, play, close) {
         <label>Creator note (optional in Settings) <input id="editor-hint" maxlength="180"></label>
         <label>Width in tiles <input id="editor-room-width" type="number" min="18" max="120"></label>
         <label>Route countdown, seconds <input id="editor-route-time" type="number" min="0" max="120" step="any"></label>
-        <p class="editor-help">Use 0 for an untimed ceiling, floor, or red/blue button.</p>
+        <label hidden>Timed switch, seconds <input id="editor-switch-time" type="number" min="0.05" max="120" step="any" required></label>
+        <p id="editor-route-time-help" class="editor-help">Use 0 for an untimed ceiling, floor, or red/blue button.</p>
         <h2>Selected object</h2>
         <div id="editor-object"></div>
       </aside>
@@ -96,6 +97,7 @@ export function createEditor(root, play, close) {
   let undo = [];
   let redo = [];
   const room = () => current.level.rooms[roomIndex];
+  const timedSwitch = () => room().objects.find(item => item.type === 'timed');
   const message = text => { find('status').textContent = text; };
 
   function readLibrary() {
@@ -301,6 +303,11 @@ export function createEditor(root, play, close) {
     find('room-name').value = room().name;
     find('hint').value = room().hint;
     find('room-width').value = room().columns;
+    const timed = timedSwitch();
+    find('switch-time').parentElement.hidden = !timed;
+    find('switch-time').value = timed?.duration ?? '';
+    find('route-time').parentElement.hidden = Boolean(timed);
+    find('route-time-help').hidden = Boolean(timed);
     find('route-time').value = room().gateDuration;
     find('undo').disabled = !undo.length;
     find('redo').disabled = !redo.length;
@@ -340,6 +347,7 @@ export function createEditor(root, play, close) {
   changeInput('room-name', input => { room().name = input.value.trim() || 'Room ' + (roomIndex + 1); });
   changeInput('hint', input => { room().hint = input.value; });
   changeInput('route-time', input => { room().gateDuration = input.valueAsNumber || 0; });
+  changeInput('switch-time', input => { timedSwitch().duration = input.valueAsNumber; });
   changeInput('room-width', input => {
     if (!Number.isInteger(input.valueAsNumber) || room().objects.some(item => item.x + item.w > input.valueAsNumber)) {
       message('Move or resize the objects outside the new width first.');

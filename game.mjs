@@ -45,6 +45,7 @@ const runSplits = element('#run-splits');
 const runClockMode = element('#run-clock-mode');
 const runLifeLimit = element('#run-life-limit');
 const runDeadline = element('#run-deadline');
+const runDeadlineSeconds = element('#run-deadline-seconds');
 const customLibrary = element('#custom-library');
 let fromCustomLibrary = false;
 let draftEntries = [];
@@ -760,7 +761,8 @@ function runSelection() {
   const input = runLifeLimit.value === '' ? (mode === 'lives' ? startingLives : 0) : runLifeLimit.valueAsNumber;
   return { mode, first: Number(first), last: Number(last), clock: runClockMode.value, entries,
     lifeLimit: mode === 'pb' ? 1 : input === 0 ? null : input,
-    deadline: Math.round((runDeadline.value === '' ? 0 : runDeadline.valueAsNumber) * 6000), hitboxes: globalHitboxes };
+    deadline: (runDeadline.valueAsNumber || 0) * 6000 + Math.round((runDeadlineSeconds.valueAsNumber || 0) * 100),
+    hitboxes: globalHitboxes };
 }
 
 function lookupRun({ mode, first, last, entries, ...options }) {
@@ -782,8 +784,10 @@ function updateRunSetup() {
     : clock === 'rta' ? 'RTA counts everything from Start, including pauses.'
       : 'Both clocks are shown. RTA ranks the result and sets any deadline.';
   const rules = mode === 'pb' ? 'Beat each saved level time on the first attempt. ' : '';
-  element('#run-rules').textContent = rules + clockRule + ' ' + hitboxNames[hitboxes] + ' hitboxes.';
-  const invalid = !runLifeLimit.disabled && !runLifeLimit.checkValidity() || !runDeadline.checkValidity();
+  const timeRule = selection.deadline ? '' : ' Time limit off.';
+  element('#run-rules').textContent = rules + clockRule + ' ' + hitboxNames[hitboxes] + ' hitboxes.' + timeRule;
+  const invalid = (!runLifeLimit.disabled && !runLifeLimit.checkValidity()) ||
+    !runDeadline.checkValidity() || !runDeadlineSeconds.checkValidity() || selection.deadline > 1440 * 6000;
   element('#run-start').disabled = first > last || invalid;
   const bestSplits = element('#run-best-splits');
   bestSplits.hidden = true;
@@ -830,7 +834,7 @@ for (const index of rooms.keys()) {
   runLast.add(new Option(String(index + 1), index));
 }
 runLast.value = rooms.length - 1;
-for (const field of [runMode, runRange, runFirst, runLast, runClockMode, runLifeLimit, runDeadline]) field.addEventListener('change', updateRunSetup);
+for (const field of [runMode, runRange, runFirst, runLast, runClockMode, runLifeLimit, runDeadline, runDeadlineSeconds]) field.addEventListener('change', updateRunSetup);
 
 function withHitboxes(room, choice = globalHitboxes) {
   return { ...room, effectiveHitboxes: choice };

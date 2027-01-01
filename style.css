@@ -252,7 +252,7 @@ main[hidden], #level-editor[hidden] { display: none; }
 #level-editor, #level-editor * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 #level-editor input, #level-editor textarea { -webkit-touch-callout: default; -webkit-user-select: text; user-select: text; }
 .editor-board canvas { min-width: 0; max-width: none; cursor: crosshair; touch-action: none; height: auto; }
-.editor-inspector label { display: grid; gap: 3px; margin-bottom: 7px; font-size: 12px; }
+.editor-inspector label:not([hidden]) { display: grid; gap: 3px; margin-bottom: 7px; font-size: 12px; }
 .editor-inspector input, .editor-inspector select {
   min-width: 0; width: 100%; min-height: 34px; padding: 3px 6px;
   color: var(--text); background: var(--page); border: 1px solid var(--edge); border-radius: 5px; font-size: 16px;
@@ -320,6 +320,9 @@ main[hidden], #level-editor[hidden] { display: none; }
 #custom-library-list li span, #playlist-order li span { flex: 1; overflow-wrap: anywhere; }
 #playlist-order button { min-height: 32px; padding-inline: 6px; }
 #playlist-source { min-width: 0; max-width: 63%; }
+.run-time-limit { display: flex; gap: 12px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.run-time-limit legend { padding: 0; }
+#run-setup .run-time-limit input { width: 66px; }
 #run-setup input { width: 115px; margin-left: auto; min-height: 33px; box-sizing: border-box; font-size: 16px; color: var(--text); background: var(--page); border: 1px solid var(--edge); border-radius: 5px; }
 #hitbox-sample:not([hidden]) { width: min(250px, 100%); margin: auto; }
 

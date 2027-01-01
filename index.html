@@ -102,7 +102,11 @@
           </div>
           <label>Clock <select id="run-clock-mode"><option value="igt">In-game (IGT)</option><option value="rta">Real time (RTA)</option><option value="both">Both (rank by RTA)</option></select></label>
           <label>Lives <input id="run-life-limit" type="number" min="0" max="99" placeholder="Mode default"></label>
-          <label>Time limit (minutes) <input id="run-deadline" type="number" min="0" max="1440" step="any" placeholder="No limit"></label>
+          <fieldset class="run-time-limit">
+            <legend>Time limit</legend>
+            <label>Minutes <input id="run-deadline" type="number" min="0" max="1440" step="1" placeholder="0"></label>
+            <label>Seconds <input id="run-deadline-seconds" type="number" min="0" max="59.99" step="0.01" placeholder="0"></label>
+          </fieldset>
           <p id="run-rules"></p>
           <p id="run-record"></p>
           <p id="run-latest"></p>
