@@ -16,15 +16,15 @@
 ## 3. Playtest and extend the campaign
 
 - **Now.** Play through Levels 21–30 on a physical iPhone in Safari and from the home screen. Check landscape sizing, resize holds, tap-to-jump, audio, update prompts, and timed-gate margins. Reproduce any reported issues on desktop preview or keyboard controls as applicable.
-- **34–40 shipped.** Maze routes build into required boost chains, reusable editor objects, and the three-room Maze Vault bonus.
+- **34–40 shipped.** Maze routes build into required boost chains, reusable editor objects, and the three-room Maze Vault Special Level.
 - **41–45 shipped.** Spring pads add compulsory launch points and timed aerial transfers.
 - **46–50 shipped.** One-way grates enable vertical switchbacks and cargo transfers.
 - **51–55 shipped.** Conveyor belts combine opposing routes with speed boosts, short timers, and cargo.
-- **56–60 shipped.** Shape gates check one exact dimension and lead into the two-room Gauge House bonus.
+- **56–60 shipped.** Shape gates check one exact dimension and lead into the two-room Gauge House Special Level.
 - **61–65 shipped.** Updrafts create vertical transfers and timed climbs.
-- **66–70 shipped.** Phase platforms combine predictable cycles with cargo crossings and the two-room Phaseworks bonus.
+- **66–70 shipped.** Phase platforms combine predictable cycles with cargo crossings and the two-room Phaseworks Special Level.
 - **71–75 shipped.** Rocket panels open upward routes when hit during a rocket launch.
-- **76–80 shipped.** Ice retains movement on the ground and on jumps, with dedicated runways and a two-room bonus.
+- **76–80 shipped.** Ice retains movement on the ground and on jumps, with dedicated runways and a two-room Special Level.
 - **86–90 shipped.** Mirror zones reverse the horizontal controls.
 - **91–95 shipped.** Slime rebounds grow with landing speed.
 - **96–100 shipped.** Gravity switches, ceiling spikes, and a three-room finale complete the campaign.

@@ -65,7 +65,7 @@ const heightPlus = element('[data-resize="height,1"]');
 const status = element('#status');
 function levelTitle(index) {
   const { name, bonus } = rooms[index];
-  return `${bonus ? 'Bonus Level' : 'Level'} ${index + 1} \u00b7 ${name}`;
+  return `${bonus ? 'Special Level' : 'Level'} ${index + 1} \u00b7 ${name}`;
 }
 
 for (const index of rooms.keys()) {
