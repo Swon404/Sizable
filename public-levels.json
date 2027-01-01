@@ -68,5 +68,112 @@
         }
       ]
     }
+  },
+  {
+    "id": "moon-stairs",
+    "revision": 2,
+    "author": "Sizable",
+    "level": {
+      "version": 2,
+      "name": "Moon Stairs",
+      "hitboxes": "forgiving",
+      "source": "Moon Stairs by Sizable (r1)",
+      "rooms": [
+        {
+          "name": "Moon stairs",
+          "hint": "",
+          "columns": 54,
+          "gateDuration": 0,
+          "objects": [
+            {
+              "type": "stone",
+              "x": 0,
+              "y": 0,
+              "w": 54,
+              "h": 1
+            },
+            {
+              "type": "stone",
+              "x": 0,
+              "y": 22,
+              "w": 54,
+              "h": 3
+            },
+            {
+              "type": "spawn",
+              "x": 4,
+              "y": 20,
+              "w": 2,
+              "h": 2
+            },
+            {
+              "type": "flag",
+              "x": 48,
+              "y": 11,
+              "w": 2,
+              "h": 2
+            },
+            {
+              "type": "stone",
+              "x": 34,
+              "y": 13,
+              "w": 20,
+              "h": 9
+            },
+            {
+              "type": "lowGravity",
+              "x": 16,
+              "y": 3,
+              "w": 25,
+              "h": 19
+            },
+            {
+              "type": "jumpPickup",
+              "x": 23,
+              "y": 21,
+              "w": 1,
+              "h": 1,
+              "duration": 7
+            },
+            {
+              "type": "spikes",
+              "x": 10,
+              "y": 21,
+              "w": 3,
+              "h": 1
+            },
+            {
+              "type": "burner",
+              "x": 40,
+              "y": 10,
+              "w": 3,
+              "h": 3
+            },
+            {
+              "type": "speedPickup",
+              "x": 36,
+              "y": 12,
+              "w": 1,
+              "h": 1,
+              "duration": 4
+            },
+            {
+              "type": "speedGate",
+              "x": 47,
+              "y": 1,
+              "w": 1,
+              "h": 12
+            },
+            {
+              "type": "jumpGate",
+              "x": 33,
+              "y": 1,
+              "w": 1,
+              "h": 21
+            }
+          ]
+        }
+      ]
+    }
   }
 ]
