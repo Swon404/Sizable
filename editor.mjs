@@ -2,6 +2,7 @@ import { cell } from './rooms.mjs';
 import { blankRoom, circuitSymbols, compileLevel, draftStoragePrefix, formatVersion, makeObject, maxFileSize, maxRooms, objects, readLevel, rows, savedDrafts } from './level-data.mjs';
 
 const storagePrefix = draftStoragePrefix;
+const zoneTypes = new Set(['lowGravity', 'updraft', 'mirror', 'honey']);
 const newId = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
@@ -379,17 +380,25 @@ export function createEditor(root, play, close) {
     panel.append(actions);
   }
 
-  function drawObject(item, active = false) {
+  function drawObject(item, active = false, preview = false) {
     const spec = objects[item.type];
     const x = item.x * cell;
     const y = item.y * cell;
     const w = item.w * cell;
     const h = item.h * cell;
-    ctx.globalAlpha = item.type === 'lowGravity' ? 0.18 : 0.56;
-    ctx.fillStyle = spec.color;
-    ctx.fillRect(x + 0.5, y + 0.5, w - 1, h - 1);
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = active ? '#fff' : spec.color;
+    const zone = zoneTypes.has(item.type);
+    if (!zone || !active || preview) {
+      ctx.globalAlpha = zone ? 0.19 : active ? 0.94 : 0.56;
+      ctx.fillStyle = spec.color;
+      ctx.fillRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      ctx.globalAlpha = 1;
+    }
+    if (active) {
+      ctx.strokeStyle = '#080d1b';
+      ctx.lineWidth = 4.5;
+      ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    }
+    ctx.strokeStyle = active ? '#abfcff' : spec.color;
     ctx.lineWidth = active ? 2.5 : 1;
     ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
     if (active && spec.period !== undefined) {
@@ -400,6 +409,7 @@ export function createEditor(root, play, close) {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    if (active && zone && !preview) return;
     const marker = item.type === 'circuitSwitch' ? circuitSymbols[item.symbol] : item.type === 'portal' ? item.pair : spec.marker;
     if (!marker) return;
     ctx.fillStyle = '#fff';
@@ -418,15 +428,15 @@ export function createEditor(root, play, close) {
     canvas.style.width = zoom === 'fit' ? '100%' : width * Number(zoom) + 'px';
     ctx.fillStyle = '#10172a';
     ctx.fillRect(0, 0, width, height);
-    room().objects.forEach(item => { if (item.type === 'lowGravity') drawObject(item); });
-    room().objects.forEach(item => { if (item.type !== 'lowGravity') drawObject(item); });
+    const selectedItem = room().objects[selected];
+    for (const item of room().objects) if (zoneTypes.has(item.type)) drawObject(item);
+    for (const item of room().objects) if (!zoneTypes.has(item.type) && item !== selectedItem) drawObject(item);
     ctx.strokeStyle = '#a7b9e12b';
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x = cell; x < width; x += cell) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, height); }
     for (let y = cell; y < height; y += cell) { ctx.moveTo(0, y + 0.5); ctx.lineTo(width, y + 0.5); }
     ctx.stroke();
-    const selectedItem = room().objects[selected];
     if (selectedItem) {
       drawObject(selectedItem, true);
       for (const { x, y, scaleX, scaleY, radius } of resizeHandles(selectedItem)) {
@@ -438,7 +448,7 @@ export function createEditor(root, play, close) {
         ctx.fillRect(x - hx * 0.7, y - hy * 0.7, hx * 1.4, hy * 1.4);
       }
     }
-    if (drag?.placement) drawObject(drag.placement, true);
+    if (drag?.placement) drawObject(drag.placement, true, true);
   }
 
   function resizeHandles(item) {
@@ -470,7 +480,7 @@ export function createEditor(root, play, close) {
     for (let i = list.length - 1; i >= 0; i--) {
       const item = list[i];
       if (point.x < item.x || point.x >= item.x + item.w || point.y < item.y || point.y >= item.y + item.h) continue;
-      (item.type === 'lowGravity' ? background : foreground).push(i);
+      (zoneTypes.has(item.type) ? background : foreground).push(i);
     }
     return [...foreground, ...background];
   }
@@ -558,7 +568,11 @@ export function createEditor(root, play, close) {
     if (tool === 'select') {
       if (!drag.resize) {
         const overlapping = hits(point);
-        if (!overlapping.includes(selected)) selected = overlapping[0] ?? -1;
+        const sameCell = point.x === selectionPoint?.x && point.y === selectionPoint.y;
+        const foregroundHit = overlapping.length > 0 && !zoneTypes.has(room().objects[overlapping[0]].type);
+        if (!overlapping.includes(selected) || (!sameCell && foregroundHit && zoneTypes.has(selectedItem?.type))) {
+          selected = overlapping[0] ?? -1;
+        }
         selectionPoint = point;
         const item = room().objects[selected];
         if (item) drag.original = { x: item.x, y: item.y };
