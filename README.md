@@ -20,6 +20,8 @@ Open **Campaign runs** in Settings. Pick a range or assemble an ordered playlist
 
 Open **Level editor** from the game header. Choose **New level**, pick an object and tap the grid or drag to size it. Use **Select** to move an object and adjust its settings, **Erase** to remove objects, and **Pan** to scroll at higher zoom. The room toolbar adds, duplicates, and reorders rooms.
 
+Shooting stars can chase through openings one grid cell wide.
+
 **Custom levels** next to the campaign picker lists your drafts and public releases. Public levels can be played, downloaded as JSON, or copied into a local remix. The inspector configures gate timing, platform delays, switch sequence positions, clues, and timed boosts, speed gates, moving platforms, lava, fireballs, paired portals, single-use rockets, and spring pads. Set travel and cycle time in the inspector. Give both ends of a portal the same pair number. A room can use one red/blue route state, with separate cargo and timed exit gates. **Test room** tries the selected room. **Playtest level** runs all rooms in order. **Back to editor** returns to the draft. Drafts save in this browser, and **Export JSON** and **Import JSON** move a copy between browsers.
 
 ## Publish a level

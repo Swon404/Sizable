@@ -476,7 +476,7 @@ export function moveStarAxis(star, axis, change, limit, obstacles) {
   star[axis] = to;
 }
 
-export function tick(state, movement, jump, dt, starRules = 3) {
+export function tick(state, movement, jump, dt, starRules = 4) {
   state.mineCues.length = 0;
   if (state.finished || state.choices) return null;
   const { player, room } = state;
@@ -628,8 +628,26 @@ export function tick(state, movement, jump, dt, starRules = 3) {
       const climb = Math.min(28, star.seekSpeed * 0.28) * dt;
       const vertical = Math.max(player.grounded ? -climb : 0, Math.min(climb, dy * fraction));
       if (starRules >= 3) {
+        const fromX = star.x;
+        const fromY = star.y;
         moveStarAxis(star, 'x', star.vx * dt, state.width, starObstacles);
         moveStarAxis(star, 'y', vertical, roomHeight, starObstacles);
+        if (starRules >= 4 && Math.abs(star.x - fromX) + epsilon < Math.abs(star.vx * dt) && star.y !== fromY) {
+          // Stop at a passable edge crossed this tick so an exactly one-cell gap is not skipped.
+          const candidates = starObstacles.flatMap(block => block === star ? [] : [block.y + block.h, block.y - star.h])
+            .filter(y => y >= Math.min(fromY, star.y) - epsilon && y <= Math.max(fromY, star.y) + epsilon)
+            .sort((a, b) => Math.abs(a - fromY) - Math.abs(b - fromY));
+          for (const y of candidates) {
+            const probe = { ...star, y };
+            const obstacles = starObstacles.filter(block => block !== star);
+            if (obstacles.some(block => overlaps(probe, block))) continue;
+            moveStarAxis(probe, 'x', star.vx * dt, state.width, obstacles);
+            if (Math.abs(probe.x - star.x) > epsilon) {
+              star.y = y;
+              break;
+            }
+          }
+        }
       } else {
         star.x = Math.max(0, Math.min(state.width - star.w, star.x + star.vx * dt));
         star.y += vertical;
