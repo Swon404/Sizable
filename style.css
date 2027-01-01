@@ -216,6 +216,8 @@ main[hidden], #level-editor[hidden] { display: none; }
 .editor-library, .editor-tools-bar, .editor-room-bar, .editor-inspector-actions {
   display: flex; align-items: center; flex-wrap: wrap; gap: 5px;
 }
+.editor-library[hidden] { display: none; }
+#editor-bonus { width: auto; min-height: auto; }
 .editor-library { padding: 8px 0 12px; }
 .editor-library label, .editor-room-bar label, .editor-tools-bar label { display: inline-flex; align-items: center; gap: 5px; }
 .editor-library select, .editor-room-bar select { max-width: min(38vw, 240px); }

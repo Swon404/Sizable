@@ -1,0 +1,333 @@
+{
+  "name": "False Staircase",
+  "width": 972,
+  "spawn": {
+    "x": 90,
+    "y": 396
+  },
+  "flag": {
+    "x": 900,
+    "y": 162,
+    "w": 36,
+    "h": 36
+  },
+  "stone": [
+    {
+      "x": 0,
+      "y": 0,
+      "w": 972,
+      "h": 18
+    },
+    {
+      "x": 0,
+      "y": 396,
+      "w": 288,
+      "h": 54
+    },
+    {
+      "x": 702,
+      "y": 198,
+      "w": 270,
+      "h": 252
+    }
+  ],
+  "lava": [
+    {
+      "x": 288,
+      "y": 432,
+      "w": 414,
+      "h": 18
+    }
+  ],
+  "shootingStars": [
+    {
+      "x": 828,
+      "y": 180,
+      "w": 18,
+      "h": 18,
+      "seekSpeed": 85
+    }
+  ],
+  "spikes": [
+    {
+      "x": 738,
+      "y": 180,
+      "w": 54,
+      "h": 18
+    }
+  ],
+  "keys": [
+    {
+      "x": 630,
+      "y": 180,
+      "w": 18,
+      "h": 18,
+      "finish": true
+    }
+  ],
+  "platforms": [
+    {
+      "x": 180,
+      "y": 360,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 198,
+      "y": 360,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 216,
+      "y": 360,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 234,
+      "y": 360,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 252,
+      "y": 360,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 270,
+      "y": 360,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 288,
+      "y": 324,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 306,
+      "y": 324,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 324,
+      "y": 324,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 342,
+      "y": 324,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 360,
+      "y": 324,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 378,
+      "y": 324,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 396,
+      "y": 288,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 414,
+      "y": 288,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 432,
+      "y": 288,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 450,
+      "y": 288,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 468,
+      "y": 288,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 486,
+      "y": 288,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 504,
+      "y": 252,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 522,
+      "y": 252,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 540,
+      "y": 252,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 558,
+      "y": 252,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 576,
+      "y": 252,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 594,
+      "y": 252,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 612,
+      "y": 216,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 630,
+      "y": 216,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 648,
+      "y": 216,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 666,
+      "y": 216,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    },
+    {
+      "x": 684,
+      "y": 216,
+      "w": 18,
+      "h": 18,
+      "kind": "oneWaySand",
+      "delay": 0.45,
+      "recovery": 1.55
+    }
+  ],
+  "hitboxes": "forgiving",
+  "recordVersion": 3
+}

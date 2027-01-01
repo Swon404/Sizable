@@ -131,10 +131,10 @@ function formatTime(hundredths) {
 }
 
 function recordKey(definition = state.level) {
-  const { name, recordVersion, customKey } = definition;
+  const { name, recordVersion, customKey, recordName = name } = definition;
   const suffix = (definition.effectiveHitboxes ?? definition.hitboxes) === 'forgiving' ? ':forgiving' : '';
   if (customKey) return 'sizable-custom-best:' + customKey + suffix;
-  return `sizable-best:${name}${recordVersion ? ':v' + recordVersion : ''}${suffix}`;
+  return `sizable-best:${recordName}${recordVersion ? ':v' + recordVersion : ''}${suffix}`;
 }
 
 function readBest(definition = state.level) {
@@ -502,7 +502,7 @@ function showGame() {
   document.documentElement.setAttribute('data-playing', '');
 }
 
-async function openEditor(remix = null) {
+async function openEditor(remix = null, slot = null) {
   if (challenge) return;
   const fromCampaign = !state.level.customKey;
   try {
@@ -525,7 +525,7 @@ async function openEditor(remix = null) {
   setPicker(false);
   playSurface.hidden = true;
   document.documentElement.removeAttribute('data-playing');
-  editor.show(remix);
+  editor.show(remix, { slot, resume: !fromCampaign && !remix });
 }
 
 function rememberCampaign() {
@@ -672,6 +672,10 @@ function backFromCustom() {
 }
 
 element('#open-editor').addEventListener('click', () => state.level.customKey ? backFromCustom() : void openEditor());
+element('#campaign-dev').addEventListener('click', () => {
+  settings.close();
+  void openEditor(null, state.index);
+});
 element('#custom-levels').addEventListener('click', openCustomLibrary);
 element('#custom-library-close').addEventListener('click', closeCustomLibrary);
 customLibrary.addEventListener('cancel', event => {

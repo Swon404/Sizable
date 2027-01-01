@@ -1,7 +1,11 @@
-import { cell } from './rooms.mjs';
+import { campaign, cell } from './rooms.mjs';
+import { campaignFingerprint, compareCampaign, makeCampaign, readCampaign } from './campaign-data.mjs';
+import { campaignDraft, compileCampaignDraft } from './campaign-editor.mjs';
 import { blankRoom, circuitSymbols, compileLevel, draftStoragePrefix, formatVersion, makeObject, maxFileSize, maxRooms, objects, readLevel, rows, savedDrafts } from './level-data.mjs';
 
 const storagePrefix = draftStoragePrefix;
+const campaignStorageKey = 'sizable:campaign-drafts-v1';
+const campaignFileLimit = 20_000_000;
 const zoneTypes = new Set(['lowGravity', 'updraft', 'mirror', 'honey']);
 const newId = () => crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -9,12 +13,12 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export function createEditor(root, play, close) {
   root.innerHTML = `
     <header class="editor-header">
-      <h1>Level editor</h1>
+      <h1 id="editor-title">Level editor</h1>
       <button id="editor-close" type="button">Back to game</button>
       <button id="editor-test-room" type="button">Test room</button>
       <button id="editor-play" type="button" class="editor-primary">Playtest level</button>
     </header>
-    <div class="editor-library" aria-label="Level library">
+    <div id="editor-custom-tools" class="editor-library" aria-label="Level library">
       <label>My levels <select id="editor-library"></select></label>
       <button id="editor-new" type="button">New level</button>
       <button id="editor-copy" type="button">Duplicate level</button>
@@ -22,6 +26,13 @@ export function createEditor(root, play, close) {
       <button id="editor-import" type="button">Import JSON</button>
       <button id="editor-export" type="button">Export JSON</button>
       <input id="editor-file" type="file" hidden accept=".json,application/json">
+    </div>
+    <div id="editor-campaign-tools" class="editor-library" aria-label="Campaign tools" hidden>
+      <label>Built-in level <select id="editor-campaign-slot"></select></label>
+      <button id="editor-campaign-import" type="button">Import campaign</button>
+      <button id="editor-campaign-export" type="button">Export campaign</button>
+      <button id="editor-campaign-discard" type="button">Discard level edits</button>
+      <input id="editor-campaign-file" type="file" hidden accept=".json,application/json">
     </div>
     <div class="editor-layout">
       <aside class="editor-tools" aria-label="Build tools">
@@ -51,6 +62,10 @@ export function createEditor(root, play, close) {
       <aside class="editor-inspector" aria-label="Level and object properties">
         <h2>Level settings</h2>
         <label>Level name <input id="editor-name" maxlength="72"></label>
+        <div id="editor-campaign-settings" hidden>
+          <label><input id="editor-bonus" type="checkbox"> Special Level</label>
+          <label>Room label <input id="editor-section-label" maxlength="60"></label>
+        </div>
         <label>Room name <input id="editor-room-name" maxlength="60"></label>
         <label>Creator note (optional in Settings) <input id="editor-hint" maxlength="180"></label>
         <label>Width in tiles <input id="editor-room-width" type="number" min="18" max="120"></label>
@@ -66,6 +81,11 @@ export function createEditor(root, play, close) {
   const canvas = find('canvas');
   const ctx = canvas.getContext('2d');
   const library = new Map();
+  let campaignEdits = new Map();
+  let campaignMode = false;
+  let customCurrent;
+  const campaignSlots = () => [...campaign.levels.map(entry => entry.id),
+    ...[...campaignEdits.keys()].filter(id => Number(id) > campaign.levels.length).sort((a, b) => Number(a) - Number(b))];
   let storageError = false;
   let current;
   let roomIndex = 0;
@@ -83,7 +103,26 @@ export function createEditor(root, play, close) {
     catch { storageError = true; }
   }
 
+  function writeCampaignEdits(edits) {
+    localStorage.setItem(campaignStorageKey, JSON.stringify([...edits]));
+  }
+
+  function openCampaignSlot(id) {
+    const source = campaign.levels[Number(id) - 1];
+    const draft = campaignEdits.get(id) ?? (source && campaignDraft(source));
+    if (!draft) return;
+    activate(draft);
+    render();
+    savedMessage();
+  }
+
   function save() {
+    if (campaignMode) {
+      campaignEdits.set(current.id, current);
+      try { writeCampaignEdits(campaignEdits); storageError = false; }
+      catch { storageError = true; }
+      return;
+    }
     library.set(current.id, current);
     try {
       localStorage.setItem(storagePrefix + current.id, JSON.stringify(current));
@@ -93,7 +132,8 @@ export function createEditor(root, play, close) {
 
   function savedMessage() {
     message(storageError ? 'Browser storage is unavailable or full. Export JSON to keep your changes.' :
-      current.verified === current.revision ? 'Cleared in playtest. Saved on this device.' : 'Draft saved on this device.');
+      current.verified === current.revision ? 'Cleared in playtest. Saved on this device.' : campaignMode ?
+        'Campaign edits stay on this device until you export them.' : 'Draft saved on this device.');
   }
 
   function addLevel(level) {
@@ -236,8 +276,25 @@ export function createEditor(root, play, close) {
 
   function render() {
     if (!current) return;
-    find('library').replaceChildren(...[...library.values()].map(draft => option(draft.id, draft.level.name)));
-    find('library').value = current.id;
+    find('title').textContent = campaignMode ? 'Campaign Dev Mode' : 'Level editor';
+    find('custom-tools').hidden = campaignMode;
+    find('campaign-tools').hidden = !campaignMode;
+    find('campaign-settings').hidden = !campaignMode;
+    find('room-name').parentElement.hidden = campaignMode && !current.level.sectioned && current.level.rooms.length === 1;
+    if (campaignMode) {
+      find('campaign-slot').replaceChildren(...campaignSlots().map(id => {
+        const draft = campaignEdits.get(id);
+        const source = campaign.levels[Number(id) - 1];
+        return option(id, 'Level ' + Number(id) + ' - ' + (draft?.level.name ?? source.level.name) + (draft ? ' (draft)' : ''));
+      }));
+      find('campaign-slot').value = current.id;
+      find('campaign-discard').disabled = !campaignEdits.has(current.id) || Number(current.id) > campaign.levels.length;
+      find('bonus').checked = current.level.bonus;
+      find('section-label').value = current.level.sectionLabel;
+    } else {
+      find('library').replaceChildren(...[...library.values()].map(draft => option(draft.id, draft.level.name)));
+      find('library').value = current.id;
+    }
     find('room-list').replaceChildren(...current.level.rooms.map((item, i) => option(i, (i + 1) + ' · ' + item.name)));
     find('room-list').value = roomIndex;
     find('name').value = current.level.name;
@@ -277,6 +334,8 @@ export function createEditor(root, play, close) {
     });
   }
 
+  changeInput('bonus', input => { current.level.bonus = input.checked; });
+  changeInput('section-label', input => { current.level.sectionLabel = input.value.trim() || 'Room'; });
   changeInput('name', input => { current.level.name = input.value.trim() || 'Untitled level'; });
   changeInput('room-name', input => { room().name = input.value.trim() || 'Room ' + (roomIndex + 1); });
   changeInput('hint', input => { room().hint = input.value; });
@@ -341,7 +400,7 @@ export function createEditor(root, play, close) {
       ['w', 'Width', 1, room().columns - item.x], ['h', 'Height', 1, rows - item.y],
     ]) {
       if (spec.fixed && (key === 'w' || key === 'h') || spec.singleRow && key === 'h') continue;
-      panel.append(inspectorInput(label, item[key], value => { item[key] = value; }, { type: 'number', min, max }));
+      panel.append(inspectorInput(label, item[key], value => { item[key] = value; }, { type: 'number', min: campaignMode && (key === 'w' || key === 'h') ? 1 / cell : min, max, step: campaignMode ? 'any' : 1 }));
     }
     for (const [key, label] of [['delay', 'Collapse delay, seconds'], ['recovery', 'Return delay, seconds'], ['duration', 'Open time, seconds']]) {
       if (!(key in item)) continue;
@@ -529,12 +588,11 @@ export function createEditor(root, play, close) {
     });
   }
 
-  function location(event) {
+  function location(event, snap = true) {
     const bounds = canvas.getBoundingClientRect();
-    return {
-      x: clamp(Math.floor((event.clientX - bounds.left) / bounds.width * room().columns), 0, room().columns - 1),
-      y: clamp(Math.floor((event.clientY - bounds.top) / bounds.height * rows), 0, rows - 1),
-    };
+    const x = (event.clientX - bounds.left) / bounds.width * room().columns;
+    const y = (event.clientY - bounds.top) / bounds.height * rows;
+    return snap ? { x: clamp(Math.floor(x), 0, room().columns - 1), y: clamp(Math.floor(y), 0, rows - 1) } : { x, y };
   }
 
   function hits(point) {
@@ -631,18 +689,19 @@ export function createEditor(root, play, close) {
     canvas.setPointerCapture(event.pointerId);
     if (tool === 'select') {
       if (!drag.resize) {
-        const overlapping = hits(point);
-        const sameCell = point.x === selectionPoint?.x && point.y === selectionPoint.y;
+        const hitPoint = campaignMode ? location(event, false) : point;
+        const overlapping = hits(hitPoint);
+        const sameCell = selectionPoint && point.x === Math.floor(selectionPoint.x) && point.y === Math.floor(selectionPoint.y);
         const foregroundHit = overlapping.length > 0 && !zoneTypes.has(room().objects[overlapping[0]].type);
         if (!overlapping.includes(selected) || (!sameCell && foregroundHit && zoneTypes.has(selectedItem?.type))) {
           selected = overlapping[0] ?? -1;
         }
-        selectionPoint = point;
+        selectionPoint = hitPoint;
         const item = room().objects[selected];
         if (item) syncObjectPalette(item);
         if (item) drag.original = { x: item.x, y: item.y };
       }
-    } else if (tool === 'erase') erase(point);
+    } else if (tool === 'erase') erase(campaignMode ? location(event, false) : point);
     else drag.placement = placement(point, point);
     renderInspector();
     draw();
@@ -686,7 +745,7 @@ export function createEditor(root, play, close) {
       item.x = clamp(drag.original.x + point.x - drag.start.x, 0, room().columns - item.w);
       item.y = clamp(drag.original.y + point.y - drag.start.y, 0, rows - item.h);
       drag.changed = item.x !== drag.original.x || item.y !== drag.original.y;
-    } else if (tool === 'erase') erase(point);
+    } else if (tool === 'erase') erase(campaignMode ? location(event, false) : point);
     else if (drag.placement) drag.placement = placement(drag.start, point);
     draw();
   });
@@ -727,6 +786,62 @@ export function createEditor(root, play, close) {
   }
 
   find('close').addEventListener('click', close);
+  find('campaign-slot').addEventListener('change', event => openCampaignSlot(event.currentTarget.value));
+  find('campaign-discard').addEventListener('click', () => {
+    if (!confirm('Discard the local edits for Level ' + Number(current.id) + '?')) return;
+    const next = new Map(campaignEdits);
+    next.delete(current.id);
+    try {
+      writeCampaignEdits(next);
+      campaignEdits = next;
+      openCampaignSlot(current.id);
+    } catch { message('Could not remove the campaign draft from this browser.'); }
+  });
+  find('campaign-import').addEventListener('click', () => find('campaign-file').click());
+  find('campaign-file').addEventListener('change', async event => {
+    const input = event.currentTarget;
+    const [file] = input.files;
+    input.value = '';
+    if (!file) return;
+    if (file.size > campaignFileLimit) { message('Choose a campaign JSON file under 20 MB.'); return; }
+    try {
+      const candidate = readCampaign(JSON.parse(await file.text()));
+      if (!campaignMode) return;
+      const { changed, conflicts } = compareCampaign(campaign, candidate);
+      if (conflicts.length) throw new Error('These slots changed since export: ' + conflicts.join(', ') + '.');
+      if (!changed.length) { message('This file matches the built-in campaign.'); return; }
+      const preview = changed.slice(0, 12).map(entry => 'Level ' + Number(entry.id) + ' - ' + entry.level.name);
+      if (changed.length > preview.length) preview.push('Plus ' + (changed.length - preview.length) + ' more');
+      const replaced = changed.filter(entry => campaignEdits.has(entry.id)).length;
+      if (!confirm('Load ' + changed.length + ' campaign drafts on this device?\\n\\n' + preview.join('\\n') +
+        (replaced ? '\\n\\nThis replaces ' + replaced + ' existing drafts for these slots.' : ''))) return;
+      const next = new Map(campaignEdits);
+      for (const entry of changed) {
+        const draft = campaignDraft(entry);
+        const published = campaign.levels[Number(entry.id) - 1];
+        draft.base = published ? campaignFingerprint(published.level) : undefined;
+        next.set(entry.id, draft);
+      }
+      writeCampaignEdits(next);
+      campaignEdits = next;
+      openCampaignSlot(changed[0].id);
+      message('Imported ' + changed.length + ' campaign drafts on this device.');
+    } catch (error) { message('Could not import campaign: ' + error.message); }
+  });
+
+  find('campaign-export').addEventListener('click', () => {
+    try {
+      const entries = campaignSlots().map(id => {
+        const draft = campaignEdits.get(id);
+        const source = campaign.levels[Number(id) - 1];
+        if (!draft) return { ...source, base: campaignFingerprint(source.level) };
+        try { return { id, base: draft.base, level: compileCampaignDraft(draft.level) }; }
+        catch (error) { throw new Error('Level ' + Number(id) + ' - ' + error.message); }
+      });
+      download(readCampaign(makeCampaign(entries)), 'sizable-campaign.json');
+      message('Exported all ' + entries.length + ' campaign levels.');
+    } catch (error) { message('Could not export campaign: ' + error.message); }
+  });
   find('library').addEventListener('change', event => {
     activate(library.get(event.currentTarget.value));
     render();
@@ -800,21 +915,29 @@ export function createEditor(root, play, close) {
     try { addLevel(readLevel(JSON.parse(await file.text()))); }
     catch (error) { message('Could not import: ' + error.message); }
   });
-  find('export').addEventListener('click', () => {
-    const output = new Blob([JSON.stringify(current.level)], { type: 'application/json' });
+  function download(data, filename) {
+    const output = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(output);
     const link = document.createElement('a');
     link.href = url;
-    link.download = (current.level.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'sizable-level') + '.sizable.json';
+    link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  find('export').addEventListener('click', () => {
+    download(current.level, (current.level.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'sizable-level') + '.sizable.json');
   });
   function playtest(selectedRoom = null) {
     try {
-      const level = compileLevel(current.level, selectedRoom);
+      const level = campaignMode
+        ? compileCampaignDraft(selectedRoom === null ? current.level : {
+          ...current.level, sectioned: true, rooms: [current.level.rooms[selectedRoom]],
+          name: (current.level.name + ' / ' + current.level.rooms[selectedRoom].name).slice(0, 72),
+        })
+        : compileLevel(current.level, selectedRoom);
       const { id, revision } = current;
       const segment = selectedRoom === null ? '' : ':room-' + (selectedRoom + 1);
-      play({ ...level, customKey: id + ':' + revision + segment }, () => {
+      play({ ...level, customKey: (campaignMode ? 'campaign-draft:' : '') + id + ':' + revision + segment }, () => {
         if (selectedRoom === null && current.id === id && current.revision === revision) {
           current.verified = revision;
           save();
@@ -841,8 +964,24 @@ export function createEditor(root, play, close) {
   readLibrary();
   if (library.size) activate(library.values().next().value);
   else addLevel();
-  return { show(remix = null) {
+  try {
+    const saved = new Map(JSON.parse(localStorage.getItem(campaignStorageKey) ?? '[]'));
+    campaignEdits = new Map([...saved].filter(([id, draft]) => /^\d{3,4}$/.test(id) &&
+      draft?.id === id && draft.level?.rooms?.length && typeof draft.revision === 'string'));
+  } catch { campaignEdits = new Map(); }
+  return { show(remix = null, { slot = null, resume = false } = {}) {
     root.hidden = false;
+    if (slot !== null) {
+      if (!campaignMode) customCurrent = current;
+      campaignMode = true;
+      openCampaignSlot(campaign.levels[slot].id);
+      find('close').focus({ preventScroll: true });
+      return;
+    }
+    if (campaignMode && !resume) {
+      campaignMode = false;
+      activate(customCurrent);
+    }
     if (remix) {
       const copy = structuredClone(remix);
       copy.version = formatVersion;
