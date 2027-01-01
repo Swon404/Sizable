@@ -476,7 +476,113 @@ export function moveStarAxis(star, axis, change, limit, obstacles) {
   star[axis] = to;
 }
 
-export function tick(state, movement, jump, dt, starRules = 4) {
+// Stars are one cell square. Treat their top-left corner as a point and expand
+// each solid by a cell to check whether that point can travel in a straight line.
+function starPathClear(from, x, y, blocks) {
+  return !blocks.some(block => {
+    const left = block.x - cell + epsilon;
+    const right = block.x + block.w - epsilon;
+    const top = block.y - cell + epsilon;
+    const bottom = block.y + block.h - epsilon;
+    const dx = x - from.x;
+    const dy = y - from.y;
+    if (!dx && (from.x <= left || from.x >= right)) return false;
+    if (!dy && (from.y <= top || from.y >= bottom)) return false;
+    const enterX = dx ? Math.min((left - from.x) / dx, (right - from.x) / dx) : -Infinity;
+    const leaveX = dx ? Math.max((left - from.x) / dx, (right - from.x) / dx) : Infinity;
+    const enterY = dy ? Math.min((top - from.y) / dy, (bottom - from.y) / dy) : -Infinity;
+    const leaveY = dy ? Math.max((top - from.y) / dy, (bottom - from.y) / dy) : Infinity;
+    return Math.max(0, enterX, enterY) < Math.min(1, leaveX, leaveY);
+  });
+}
+
+function nearbyStarCells(point, columns, rows) {
+  const left = Math.max(0, Math.floor(point.x / cell));
+  const top = Math.max(0, Math.floor(point.y / cell));
+  const cells = [];
+  for (let y = top; y <= Math.min(top + 1, rows - 1); y++) {
+    for (let x = left; x <= Math.min(left + 1, columns - 1); x++) cells.push({ x: x * cell, y: y * cell, index: y * columns + x });
+  }
+  return cells;
+}
+
+function starFlowField(state, goal, blocks) {
+  // Rebuild periodically so several stars can share a route, including when a gate moves.
+  if (state.starFlow && state.elapsed < state.starFlow.expires) return state.starFlow;
+  const columns = Math.floor(state.width / cell);
+  const rows = Math.floor(roomHeight / cell);
+  const distance = new Int16Array(columns * rows).fill(-1);
+  const next = new Int16Array(distance.length).fill(-1);
+  for (const block of blocks) {
+    const left = Math.max(0, Math.floor((block.x + epsilon) / cell));
+    const right = Math.min(columns - 1, Math.ceil((block.x + block.w - epsilon) / cell) - 1);
+    const top = Math.max(0, Math.floor((block.y + epsilon) / cell));
+    const bottom = Math.min(rows - 1, Math.ceil((block.y + block.h - epsilon) / cell) - 1);
+    for (let y = top; y <= bottom; y++) distance.fill(-2, y * columns + left, y * columns + right + 1);
+  }
+  const queue = [];
+  for (const { x, y, index } of nearbyStarCells(goal, columns, rows)) {
+    if (distance[index] !== -1 || !starPathClear(goal, x, y, blocks)) continue;
+    distance[index] = 0;
+    queue.push(index);
+  }
+  for (let head = 0; head < queue.length; head++) {
+    const index = queue[head];
+    const x = index % columns;
+    const neighbors = [index - columns, index + columns];
+    if (x > 0) neighbors.push(index - 1);
+    if (x + 1 < columns) neighbors.push(index + 1);
+    for (const neighbor of neighbors) {
+      if (distance[neighbor] !== -1) continue;
+      distance[neighbor] = distance[index] + 1;
+      next[neighbor] = index;
+      queue.push(neighbor);
+    }
+  }
+  state.starFlow = { columns, rows, distance, next, expires: state.elapsed + 0.15 };
+  return state.starFlow;
+}
+
+function steerStarAroundTerrain(state, star, dt, terrain, obstacles) {
+  const { player } = state;
+  const goal = {
+    x: Math.max(0, Math.min(state.width - cell, player.x + (player.w - cell) / 2)),
+    y: Math.max(0, Math.min(roomHeight - cell, player.y + (player.h - cell) / 2)),
+  };
+  if (starPathClear(star, goal.x, goal.y, terrain)) return false;
+  const { columns, rows, distance, next } = starFlowField(state, goal, terrain);
+  let waypoint;
+  let best = Infinity;
+  let remaining = Infinity;
+  for (const point of nearbyStarCells(star, columns, rows)) {
+    const cells = distance[point.index];
+    if (cells < 0 || !starPathClear(star, point.x, point.y, terrain)) continue;
+    const score = cells * cell + Math.abs(star.x - point.x) + Math.abs(star.y - point.y);
+    if (score > best + epsilon || (Math.abs(score - best) <= epsilon && cells >= remaining)) continue;
+    best = score;
+    remaining = cells;
+    waypoint = point;
+  }
+  if (!waypoint) return false;
+  if (Math.abs(waypoint.x - star.x) <= epsilon && Math.abs(waypoint.y - star.y) <= epsilon) {
+    const index = next[waypoint.index];
+    if (index < 0) return false;
+    waypoint = { x: index % columns * cell, y: Math.floor(index / columns) * cell };
+  }
+  const dx = waypoint.x - star.x;
+  const dy = waypoint.y - star.y;
+  const horizontalSpeed = star.seekSpeed * 0.65;
+  const verticalSpeed = Math.min(28, star.seekSpeed * 0.28);
+  const seconds = Math.max(Math.abs(dx) / horizontalSpeed, Math.abs(dy) / verticalSpeed);
+  const step = seconds > dt ? dt / seconds : 1;
+  const fromX = star.x;
+  moveStarAxis(star, 'x', dx * step, state.width, obstacles);
+  moveStarAxis(star, 'y', dy * step, roomHeight, obstacles);
+  star.vx = (star.x - fromX) / dt;
+  return true;
+}
+
+export function tick(state, movement, jump, dt, starRules = 5) {
   state.mineCues.length = 0;
   if (state.finished || state.choices) return null;
   const { player, room } = state;
@@ -609,10 +715,15 @@ export function tick(state, movement, jump, dt, starRules = 4) {
   usePortal(state);
   updateFloorButton(state);
   stepTriggers(state, dt);
-  const starObstacles = starRules >= 3 && state.shootingStars.length
-    ? [...solids(state, false), ...(room.oneWays || []), ...state.shootingStars]
+  const starTerrain = starRules >= 3 && state.shootingStars.length
+    ? [...solids(state, false), ...(room.oneWays || [])]
     : [];
+  const starObstacles = [...starTerrain, ...state.shootingStars];
   for (const star of state.shootingStars) {
+    if (starRules >= 5 && star.blockedFor >= 0.3) {
+      if (steerStarAroundTerrain(state, star, dt, starTerrain, starObstacles)) continue;
+      star.blockedFor = 0;
+    }
     const dx = player.x + player.w / 2 - star.x - star.w / 2;
     const dy = player.y + player.h / 2 - star.y - star.h / 2;
     const distance = Math.hypot(dx, dy);
@@ -632,7 +743,14 @@ export function tick(state, movement, jump, dt, starRules = 4) {
         const fromY = star.y;
         moveStarAxis(star, 'x', star.vx * dt, state.width, starObstacles);
         moveStarAxis(star, 'y', vertical, roomHeight, starObstacles);
-        if (starRules >= 4 && Math.abs(star.x - fromX) + epsilon < Math.abs(star.vx * dt) && star.y !== fromY) {
+        const blocked = Math.abs(star.x - fromX) + epsilon < Math.abs(star.vx * dt);
+        if (starRules >= 5) {
+          // Only seek an opening after pressing against terrain. Free pursuit still uses normal momentum.
+          const hitsTerrain = blocked && starTerrain.some(block => overlaps({ ...star, x: fromX + star.vx * dt, y: fromY }, block));
+          const stalled = hitsTerrain && Math.abs(star.y - fromY) <= dt;
+          star.blockedFor = stalled ? (star.blockedFor ?? 0) + dt : 0;
+        }
+        if (starRules >= 4 && blocked && star.y !== fromY) {
           // Stop at a passable edge crossed this tick so an exactly one-cell gap is not skipped.
           const candidates = starObstacles.flatMap(block => block === star ? [] : [block.y + block.h, block.y - star.h])
             .filter(y => y >= Math.min(fromY, star.y) - epsilon && y <= Math.max(fromY, star.y) + epsilon)

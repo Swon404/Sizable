@@ -2,7 +2,7 @@ import { choose, resetSize, resize, start, tick } from './physics.mjs';
 
 export const replayStep = 1 / 120;
 export const replayActions = { widthDown: 6, widthUp: 7, heightDown: 8, heightUp: 9, reset: 10, top: 11, below: 12, nextRoom: 13 };
-const version = 4;
+const version = 5;
 const eventLimit = 36000;
 const codes = '0123456789abcd';
 
@@ -26,7 +26,7 @@ export function makeReplay(events, milliseconds) {
 }
 
 export function validReplay(replay) {
-  return Boolean([1, 2, 3, version].includes(replay?.version) && Number.isSafeInteger(replay.duration) && Array.isArray(replay.events) &&
+  return Boolean([1, 2, 3, 4, version].includes(replay?.version) && Number.isSafeInteger(replay.duration) && Array.isArray(replay.events) &&
     replay.events.length > 0 && replay.events.length <= eventLimit && replay.events.every((event, index, events) =>
       Array.isArray(event) && Number.isSafeInteger(event[0]) && event[0] >= 0 && event[0] <= replay.duration &&
       (!index || event[0] > events[index - 1][0]) &&

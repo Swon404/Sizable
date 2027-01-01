@@ -1754,7 +1754,7 @@ export const rooms = [
       { x: 162, y: 396, w: 36, h: 18, velocity: 227 },
     ],
     hitboxes: "forgiving",
-    recordVersion: 3,
+    recordVersion: 4,
   },
   {
     name: 'The cold line',
@@ -2259,7 +2259,7 @@ export const rooms = [
     gate: { x: 810, y: 18, w: 36, h: 360 },
     button: { x: 648, y: 18, w: 36, h: 18 },
     hitboxes: "forgiving",
-    recordVersion: 5,
+    recordVersion: 6,
   },
   {
     name: 'Critical damping',
@@ -2413,7 +2413,7 @@ export const rooms = [
       { x: 486, y: 342, w: 18, h: 18, finish: true },
     ],
     hitboxes: "forgiving",
-    recordVersion: 2,
+    recordVersion: 3,
   },
   {
     name: "Blast Doors",
@@ -2457,6 +2457,6 @@ export const rooms = [
       ...quicksand(612, 216, 5, 'oneWaySand'),
     ],
     hitboxes: "forgiving",
-    recordVersion: 2,
+    recordVersion: 3,
   },
 ];

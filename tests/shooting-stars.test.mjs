@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { moveStarAxis, overlaps, start, tick } from '../physics.mjs';
 import { objects, readLevel } from '../level-data.mjs';
-import { makeReplay, validReplay } from '../replays.mjs';
+import { rooms } from '../rooms.mjs';
+import { advanceReplay, makeReplay, startReplay, validReplay } from '../replays.mjs';
 
 test('shooting star is named in the level editor', () => {
   assert.equal(objects.shootingStar.label, 'Shooting star');
@@ -78,9 +79,9 @@ function wallRoom(fromRight, gap = true) {
     flag: { x: 900, y: 360, w: 36, h: 36 },
     stone: [
       { x: 0, y: 396, w: 972, h: 54 },
-      { x: 360, y: 18, w: 36, h: gap ? 36 : 198 },
+      { x: 360, y: 0, w: 36, h: gap ? 54 : 234 },
       ...(gap ? [{ x: 360, y: 72, w: 36, h: 144 }] : []),
-      { x: 360, y: 234, w: 36, h: 108 },
+      { x: 360, y: 234, w: 36, h: 162 },
     ],
     shootingStars: [{ x: fromRight ? 414 : 324, y: 18, w: 18, h: 18, seekSpeed: 110 }],
   };
@@ -109,6 +110,7 @@ test('shooting star cannot pass through a gap narrower than one block', () => {
   const room = wallRoom(true);
   room.stone[2].y = 71;
   room.stone[2].h++;
+  room.stone.push({ x: 360, y: 216, w: 36, h: 18 });
   const state = start(0, 0, room);
   for (let i = 0; i < 480; i++) tick(state, 0, false, 1 / 120);
   assert.ok(state.shootingStars[0].x >= 396);
@@ -120,8 +122,30 @@ test('version 3 replay physics keeps the previous gap behavior', () => {
   assert.equal(state.shootingStars[0].x, 396);
 });
 
-test('new replays use updated star rules and older replays remain valid', () => {
-  const replay = makeReplay([[0, '1']], 0);
-  assert.equal(replay.version, 4);
-  for (const version of [1, 2, 3, 4]) assert.ok(validReplay({ ...replay, version }));
+test('Star Slide stars go around the divider without overlapping while the player is airborne', () => {
+  for (const version of [4, 5]) {
+    const state = start(78, 0, rooms[78]);
+    state.shootingStars.forEach((star, i) => { star.y = (8 + i) * 18; });
+    for (let i = 0; i < 1200; i++) {
+      Object.assign(state.player, { x: 43 * 18, y: 18, vy: 0, grounded: false });
+      tick(state, 0, false, 1 / 120, version);
+      for (const [index, star] of state.shootingStars.entries()) {
+        assert.ok(!state.stone.some(block => overlaps(star, block)));
+        assert.ok(!state.shootingStars.slice(0, index).some(other => overlaps(star, other)));
+      }
+    }
+    assert.ok(state.shootingStars.every(star => version === 4 ? star.x >= 51 * 18 : star.x + star.w <= 49 * 18));
+  }
+});
+
+test('new replays use updated star rules and reproduce the same chase', () => {
+  const tape = makeReplay(Array.from({ length: 900 }, (_, tick) => [tick, '1']), 900);
+  assert.equal(tape.version, 5);
+  for (const version of [1, 2, 3, 4, 5]) assert.ok(validReplay({ ...tape, version }));
+  const level = wallRoom(true);
+  const original = start(0, 0, level);
+  for (const _ of tape.events) tick(original, 0, false, 1 / 120);
+  const replay = startReplay(0, level, tape);
+  advanceReplay(replay, tape.duration);
+  assert.deepEqual(replay.state.shootingStars, original.shootingStars);
 });
