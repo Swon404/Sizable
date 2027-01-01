@@ -113,8 +113,29 @@ function playBurner() {
   source.start();
 }
 
+function playMineCue(blast) {
+  const now = context.currentTime;
+  const duration = blast ? 0.24 : 0.075;
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = blast ? 'triangle' : 'sine';
+  oscillator.frequency.setValueAtTime(blast ? 122 : 510, now);
+  oscillator.frequency.exponentialRampToValueAtTime(blast ? 38 : 380, now + duration);
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(blast ? 0.19 : 0.075, now + 0.009);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+  oscillator.connect(gain).connect(context.destination);
+  oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+  oscillator.start(now);
+  oscillator.stop(now + duration);
+}
+
 export function playCue(name) {
   if (!effectsControl.checked || context?.state !== 'running') return;
+  if (name === 'mineFuse' || name === 'mineBlast') {
+    playMineCue(name === 'mineBlast');
+    return;
+  }
   if (name === 'burner') {
     playBurner();
     return;

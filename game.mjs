@@ -1,4 +1,4 @@
-import { blueBlocks, burnerActive, choose, collisionBoxes, finishKeyNeeded, gravityZones, jumpGateOpen, keyGateOpen, phasePlatformActive, phaseProgress, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
+import { blueBlocks, burnerActive, choose, collisionBoxes, finishKeyNeeded, gravityZones, jumpGateOpen, keyGateOpen, mineBlast, phasePlatformActive, phaseProgress, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
 import { hazardOutline, hitboxNames } from './hitboxes.mjs';
@@ -1456,6 +1456,36 @@ function drawZoneArrows(zone, mirror) {
   ctx.restore();
 }
 
+function drawMine(mine) {
+  const { x, y, w, h } = mine;
+  if (mine.explodedAt !== null) {
+    const age = state.elapsed - mine.explodedAt;
+    if (age < 0.28) {
+      ctx.save();
+      ctx.globalAlpha = 0.42 * (1 - age / 0.28);
+      drawBox(mineBlast(mine), '#ff9f52', '#ffe0ae');
+      ctx.restore();
+    }
+    return;
+  }
+  const armed = mine.fuseEnds !== null;
+  const remaining = armed ? Math.max(0, mine.fuseEnds - state.elapsed) : 0;
+  const color = armed ? '#ff8052' : '#ffcb73';
+  drawBox({ x, y: y + h - 7, w, h: 7 }, '#4a2c32', color);
+  drawBox({ x: x + 4, y: y + h - 11, w: w - 8, h: 5 }, color);
+  if (!armed) return;
+  const blast = mineBlast(mine);
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = color;
+  ctx.strokeRect(blast.x, blast.y, blast.w, blast.h);
+  ctx.setLineDash([]);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y - 4, w * remaining / mine.delay, 2);
+  ctx.restore();
+}
+
 function drawRoomObjects(room) {
   for (const zone of gravityZones(room)) {
     ctx.save();
@@ -1475,7 +1505,8 @@ function drawRoomObjects(room) {
     }
     ctx.restore();
   }
-  room.stone.forEach(drawStone);
+  state.stone.forEach(drawStone);
+  for (const mine of state.mines) drawMine(mine);
   for (const panel of room.rocketPanels || []) {
     if (state.brokenPanels.has(panel)) {
       drawGate(panel, false, '#ba8963');
@@ -1981,6 +2012,7 @@ function frame(now) {
     const burnerWasOff = state.elapsed === 0 || !burnerActive(state);
     const finishWasBlocked = state.finishBlocked;
     const outcome = tick(state, Number(right) - Number(left), jump, 1 / 120);
+    if (state.mineCues.length) for (const cue of new Set(state.mineCues)) playCue(cue);
     if (state.finishBlocked && !finishWasBlocked) report('Collect every Finish key first.');
     if (state.room.burner && burnerWasOff && burnerActive(state)) playCue('burner');
     if (state.boost.speed > speedBefore) report('Speed boost');

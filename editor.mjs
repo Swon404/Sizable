@@ -328,8 +328,10 @@ export function createEditor(root, play, close) {
     }
     for (const [key, label] of [['delay', 'Collapse delay, seconds'], ['recovery', 'Return delay, seconds'], ['duration', 'Open time, seconds']]) {
       if (!(key in item)) continue;
-      panel.append(inspectorInput(label, item[key], value => { item[key] = value; }, { type: 'number', min: 0.05, max: 120, step: 'any' }));
+      const title = item.type === 'mine' && key === 'delay' ? 'Fuse seconds' : label;
+      panel.append(inspectorInput(title, item[key], value => { item[key] = value; }, { type: 'number', min: 0.05, max: 120, step: 'any' }));
     }
+    if (item.type === 'mine') panel.append(inspectorInput('Blast radius in tiles', item.reach, value => { item.reach = value; }, { type: 'number', min: 1, max: 8 }));
     if (spec.channel !== undefined) panel.append(inspectorInput('Key channel', item.channel, value => { item.channel = value; }, { type: 'number', min: 1, max: 8 }));
     if (item.type === 'phasePlatform') {
       for (const [key, title, min, max] of [['solidFor', 'Solid seconds', 0.3, 12],

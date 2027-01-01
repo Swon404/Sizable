@@ -19,6 +19,9 @@ export function start(index, section = 0, level = rooms[index]) {
   const room = level.sections?.[section] ?? level;
   return {
     index, section, level, room, hitboxes: level.effectiveHitboxes ?? level.hitboxes ?? 'legacy',
+    stone: room.stone,
+    mines: (room.mines || []).map(mine => ({ ...mine, fuseEnds: null, nextBeep: 0, explodedAt: null })),
+    mineCues: [],
     finishBlocked: false,
     keys: (room.keys || []).map(key => ({ ...key, collected: false })),
     pickups: (room.pickups || []).map(pickup => ({ ...pickup, collected: false })),
@@ -38,7 +41,7 @@ export function start(index, section = 0, level = rooms[index]) {
 
 function solids(state, through = state.through, includeMovable = true, shape = state.player) {
   const { room } = state;
-  const blocks = [...(room.slime || []), ...room.stone, ...(room.springs || []), ...(room.conveyors || [])];
+  const blocks = [...(room.slime || []), ...state.stone, ...(room.springs || []), ...(room.conveyors || [])];
   if (shape) blocks.push(...(room.shapeGates || []).filter(gate => !shapeGateOpen(shape, gate)));
   blocks.push(...(room.phasePlatforms || []).filter(platform => phasePlatformActive(state, platform)));
   blocks.push(...(room.rocketPanels || []).filter(panel => !state.brokenPanels.has(panel)));
@@ -368,6 +371,49 @@ function stepTriggers(state, dt) {
   }
 }
 
+export function mineBlast(mine) {
+  const radius = mine.reach * cell;
+  return { x: mine.x - radius, y: mine.y - radius, w: mine.w + radius * 2, h: mine.h + radius * 2 };
+}
+
+function cutStone(block, blast) {
+  if (!overlaps(block, blast)) return [block];
+  const left = Math.max(block.x, blast.x);
+  const right = Math.min(block.x + block.w, blast.x + blast.w);
+  const top = Math.max(block.y, blast.y);
+  const bottom = Math.min(block.y + block.h, blast.y + blast.h);
+  return [
+    { x: block.x, y: block.y, w: block.w, h: top - block.y },
+    { x: block.x, y: bottom, w: block.w, h: block.y + block.h - bottom },
+    { x: block.x, y: top, w: left - block.x, h: bottom - top },
+    { x: right, y: top, w: block.x + block.w - right, h: bottom - top },
+  ].filter(part => part.w > epsilon && part.h > epsilon);
+}
+
+function stepMines(state) {
+  let hit = false;
+  for (const mine of state.mines) {
+    if (mine.explodedAt !== null) continue;
+    if (mine.fuseEnds === null && overlaps(state.player, mine)) {
+      mine.fuseEnds = state.elapsed + mine.delay;
+      mine.nextBeep = state.elapsed;
+    }
+    if (mine.fuseEnds === null) continue;
+    const remaining = mine.fuseEnds - state.elapsed;
+    if (remaining <= epsilon) {
+      mine.explodedAt = state.elapsed;
+      const blast = mineBlast(mine);
+      state.stone = state.stone.flatMap(block => cutStone(block, blast));
+      state.mineCues.push('mineBlast');
+      hit = overlaps(state.player, blast) || hit;
+    } else if (state.elapsed >= mine.nextBeep) {
+      state.mineCues.push('mineFuse');
+      mine.nextBeep = state.elapsed + Math.min(0.28, Math.max(0.08, remaining / 3));
+    }
+  }
+  return hit;
+}
+
 export function burnerActive(state) {
   return state.elapsed % 2.8 < 1.1;
 }
@@ -377,6 +423,7 @@ export function inMirrorZone(state) {
 }
 
 export function tick(state, movement, jump, dt) {
+  state.mineCues.length = 0;
   if (state.finished || state.choices) return null;
   const { player, room } = state;
   state.elapsed += dt;
@@ -508,6 +555,7 @@ export function tick(state, movement, jump, dt) {
   usePortal(state);
   updateFloorButton(state);
   stepTriggers(state, dt);
+  if (stepMines(state)) return 'hazard';
   const hitHazard = (type, box) => overlaps(player, box) &&
     (state.hitboxes === 'legacy' || touchesHazard(type, box, player));
   if (room.lava?.some(lava => overlaps(player, lava)) ||
