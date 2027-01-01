@@ -17,7 +17,7 @@ export const objects = {
   quadSpike: { label: 'Four-way spikes', group: 'Hazards', color: '#ff6b84', size: [1, 1], marker: '+', fixed: true },
   ceilingSpikes: { label: 'Ceiling spikes', group: 'Hazards', color: '#ff4267', size: [2, 1], marker: 'v', singleRow: true },
   spikes: { label: 'Spikes', group: 'Hazards', color: '#ff4267', size: [2, 1], marker: '▲' },
-  mine: { label: 'Land mine', group: 'Hazards', color: '#ff9f63', size: [1, 1], marker: '*', fixed: true, delay: 0.95, reach: 4 },
+  mine: { label: 'Land mine', group: 'Hazards', color: '#ff9f63', size: [1, 1], marker: '*', fixed: true, delay: 0.95, reach: 0 },
   lava: { label: 'Lava', group: 'Hazards', color: '#ff733e', size: [4, 1], marker: '~' },
   fireball: { label: 'Fireball', group: 'Hazards', color: '#ff974e', size: [1, 1], marker: '*', fixed: true, travelX: 4, travelY: 0, period: 3 },
   oneWay: { label: 'One-way platform', group: 'Terrain', color: '#9bf0d1', size: [3, 1], marker: '↑', singleRow: true },
@@ -110,7 +110,7 @@ export function readLevel(value) {
           result[field] = item[field];
         }
         if (item.type === 'mine') {
-          requireValid(inRange(item.reach, 1, 8), label + ' has an invalid blast size.');
+          requireValid(inRange(item.reach, 0, 8), label + ' has an invalid blast size.');
           result.reach = item.reach;
         }
         if (spec.channel !== undefined) {

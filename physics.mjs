@@ -372,6 +372,7 @@ function stepTriggers(state, dt) {
 }
 
 export function mineBlast(mine) {
+  if (mine.reach === 0) return { x: mine.x, y: mine.y - cell, w: 2 * cell, h: 2 * cell };
   const radius = mine.reach * cell;
   return { x: mine.x - radius, y: mine.y - radius, w: mine.w + radius * 2, h: mine.h + radius * 2 };
 }

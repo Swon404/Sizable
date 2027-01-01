@@ -331,7 +331,20 @@ export function createEditor(root, play, close) {
       const title = item.type === 'mine' && key === 'delay' ? 'Fuse seconds' : label;
       panel.append(inspectorInput(title, item[key], value => { item[key] = value; }, { type: 'number', min: 0.05, max: 120, step: 'any' }));
     }
-    if (item.type === 'mine') panel.append(inspectorInput('Blast radius in tiles', item.reach, value => { item.reach = value; }, { type: 'number', min: 1, max: 8 }));
+    if (item.type === 'mine') {
+      const label = document.createElement('label');
+      label.textContent = 'Blast area';
+      const size = document.createElement('select');
+      size.append(option(0, '2 x 2 above and right'));
+      for (let reach = 1; reach <= 8; reach++) {
+        const width = reach * 2 + 1;
+        size.append(option(reach, width + ' x ' + width + ' centered'));
+      }
+      size.value = String(item.reach);
+      size.addEventListener('change', () => change(() => { item.reach = Number(size.value); }));
+      label.append(size);
+      panel.append(label);
+    }
     if (spec.channel !== undefined) panel.append(inspectorInput('Key channel', item.channel, value => { item.channel = value; }, { type: 'number', min: 1, max: 8 }));
     if (item.type === 'phasePlatform') {
       for (const [key, title, min, max] of [['solidFor', 'Solid seconds', 0.3, 12],
