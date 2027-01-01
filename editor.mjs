@@ -244,7 +244,7 @@ export function createEditor(root, play, close) {
       button.setAttribute('aria-pressed', String(button.dataset.object === tool));
       button.disabled = current.level.version === 1 && button.dataset.object.endsWith('Pickup');
     }
-    find('help').textContent = tool === 'select' ? 'Select or drag an object. Use its corner handle to resize, or choose an overlapping object in the inspector.'
+    find('help').textContent = tool === 'select' ? 'Select or drag an object. Drag any corner grip to resize, or choose an overlapping object in the inspector.'
       : tool === 'erase' ? 'Tap or drag over an object to remove it.' : tool === 'pan' ? 'Drag to scroll the board at higher zoom.' : 'Tap to place ' + objects[tool].label.toLowerCase() + ', or drag to size it.';
     renderInspector();
     draw();
@@ -429,28 +429,30 @@ export function createEditor(root, play, close) {
     const selectedItem = room().objects[selected];
     if (selectedItem) {
       drawObject(selectedItem, true);
-      const handle = resizeHandle(selectedItem);
-      if (handle) {
-        const { x, y, scaleX, scaleY } = handle;
+      for (const { x, y, scaleX, scaleY, radius } of resizeHandles(selectedItem)) {
+        const hx = radius * scaleX;
+        const hy = radius * scaleY;
         ctx.fillStyle = '#10172a';
-        ctx.fillRect(x - 7 * scaleX, y - 7 * scaleY, 14 * scaleX, 14 * scaleY);
+        ctx.fillRect(x - hx, y - hy, 2 * hx, 2 * hy);
         ctx.fillStyle = '#55f4f7';
-        ctx.fillRect(x - 5 * scaleX, y - 5 * scaleY, 10 * scaleX, 10 * scaleY);
+        ctx.fillRect(x - hx * 0.7, y - hy * 0.7, hx * 1.4, hy * 1.4);
       }
     }
     if (drag?.placement) drawObject(drag.placement, true);
   }
 
-  function resizeHandle(item) {
-    if (tool !== 'select' || !item || objects[item.type].fixed) return null;
+  function resizeHandles(item) {
+    if (tool !== 'select' || !item || objects[item.type].fixed) return [];
     const bounds = canvas.getBoundingClientRect();
-    if (!bounds.width || !bounds.height) return null;
+    if (!bounds.width || !bounds.height) return [];
     const scaleX = canvas.width / bounds.width;
     const scaleY = canvas.height / bounds.height;
-    const x = clamp((item.x + item.w) * cell, 7 * scaleX, canvas.width - 7 * scaleX);
-    const edgeY = (item.y + item.h) * cell;
-    const y = clamp(objects[item.type].singleRow ? edgeY - cell / 2 : edgeY, 7 * scaleY, canvas.height - 7 * scaleY);
-    return { x, y, scaleX, scaleY, clientX: bounds.left + x / scaleX, clientY: bounds.top + y / scaleY };
+    const radius = Math.min(7, item.w * cell / scaleX / 3, item.h * cell / scaleY / 3);
+    return [[false, false], [true, false], [false, true], [true, true]].map(([left, top]) => {
+      const x = clamp((item.x + (left ? 0 : item.w)) * cell, radius * scaleX, canvas.width - radius * scaleX);
+      const y = clamp((item.y + (top ? 0 : item.h)) * cell, radius * scaleY, canvas.height - radius * scaleY);
+      return { x, y, scaleX, scaleY, radius, left, top, clientX: bounds.left + x / scaleX, clientY: bounds.top + y / scaleY };
+    });
   }
 
   function location(event) {
@@ -529,9 +531,13 @@ export function createEditor(root, play, close) {
     drag = { id: event.pointerId, start: point, before: snapshot(), changed: false };
     const board = canvas.parentElement;
     const selectedItem = room().objects[selected];
-    const handle = resizeHandle(selectedItem);
-    if (handle && Math.abs(event.clientX - handle.clientX) <= 12 && Math.abs(event.clientY - handle.clientY) <= 12) {
-      drag.resize = { ...handle, startX: event.clientX, startY: event.clientY, w: selectedItem.w, h: selectedItem.h };
+    const grip = resizeHandles(selectedItem)
+      .map(handle => ({ ...handle, distance: Math.hypot(event.clientX - handle.clientX, event.clientY - handle.clientY) }))
+      .filter(handle => handle.distance <= 14)
+      .sort((a, b) => a.distance - b.distance)[0];
+    if (grip) {
+      const { x, y, w, h } = selectedItem;
+      drag.resize = { ...grip, startX: event.clientX, startY: event.clientY, original: { x, y, w, h } };
     }
     if (!drag.resize && (board.scrollWidth > board.clientWidth || board.scrollHeight > board.clientHeight)) {
       const gesture = drag;
@@ -577,12 +583,25 @@ export function createEditor(root, play, close) {
     const point = location(event);
     if (drag.resize) {
       const item = room().objects[selected];
-      const { startX, startY, scaleX, scaleY, w, h } = drag.resize;
-      const dw = Math.round((event.clientX - startX) * scaleX / cell);
-      const dh = Math.round((event.clientY - startY) * scaleY / cell);
-      item.w = clamp(w + dw, 1, room().columns - item.x - Math.max(0, item.travelX ?? 0));
-      if (!objects[item.type].singleRow) item.h = clamp(h + dh, 1, rows - item.y - Math.max(0, item.travelY ?? 0));
-      drag.changed = item.w !== w || item.h !== h;
+      const { startX, startY, scaleX, scaleY, left, top, original } = drag.resize;
+      const { x, y, w, h } = original;
+      const dx = Math.round((event.clientX - startX) * scaleX / cell);
+      const dy = Math.round((event.clientY - startY) * scaleY / cell);
+      if (left) {
+        item.x = clamp(x + dx, Math.max(0, -(item.travelX ?? 0)), x + w - 1);
+        item.w = x + w - item.x;
+      } else {
+        item.w = clamp(w + dx, 1, room().columns - x - Math.max(0, item.travelX ?? 0));
+      }
+      if (!objects[item.type].singleRow) {
+        if (top) {
+          item.y = clamp(y + dy, Math.max(0, -(item.travelY ?? 0)), y + h - 1);
+          item.h = y + h - item.y;
+        } else {
+          item.h = clamp(h + dy, 1, rows - y - Math.max(0, item.travelY ?? 0));
+        }
+      }
+      drag.changed = item.x !== x || item.y !== y || item.w !== w || item.h !== h;
     } else if (tool === 'select' && drag.original) {
       const item = room().objects[selected];
       item.x = clamp(drag.original.x + point.x - drag.start.x, 0, room().columns - item.w);
