@@ -456,7 +456,25 @@ export function inMirrorZone(state) {
   return Boolean(state.room.mirrors?.some(zone => overlaps(state.player, zone)));
 }
 
-export function tick(state, movement, jump, dt, directStarHoming = false) {
+function moveStarAxis(star, axis, change, limit, obstacles) {
+  const across = axis === 'x' ? 'y' : 'x';
+  const length = axis === 'x' ? 'w' : 'h';
+  const depth = axis === 'x' ? 'h' : 'w';
+  const from = star[axis];
+  let to = Math.max(0, Math.min(limit - star[length], from + change));
+  for (const block of obstacles) {
+    if (block === star || star[across] >= block[across] + block[depth] - epsilon ||
+        star[across] + star[depth] <= block[across] + epsilon) continue;
+    const near = block[axis] - star[length];
+    const far = block[axis] + block[length];
+    if (from <= near + epsilon && to > near) to = Math.max(from, near);
+    else if (from >= far - epsilon && to < far) to = Math.min(from, far);
+    else if (from > near && from < far && Math.abs(to - (near + far) / 2) < Math.abs(from - (near + far) / 2)) to = from;
+  }
+  star[axis] = to;
+}
+
+export function tick(state, movement, jump, dt, starRules = 3) {
   state.mineCues.length = 0;
   if (state.finished || state.choices) return null;
   const { player, room } = state;
@@ -589,12 +607,15 @@ export function tick(state, movement, jump, dt, directStarHoming = false) {
   usePortal(state);
   updateFloorButton(state);
   stepTriggers(state, dt);
+  const starObstacles = starRules >= 3 && state.homingStars.length
+    ? [...solids(state, false), ...(room.oneWays || []), ...state.homingStars]
+    : [];
   for (const star of state.homingStars) {
     const dx = player.x + player.w / 2 - star.x - star.w / 2;
     const dy = player.y + player.h / 2 - star.y - star.h / 2;
     const distance = Math.hypot(dx, dy);
     const fraction = Math.min(1, star.seekSpeed * dt / (distance || 1));
-    if (directStarHoming) {
+    if (starRules === 1) {
       star.x += dx * fraction;
       star.y += dy * fraction;
     } else {
@@ -602,9 +623,15 @@ export function tick(state, movement, jump, dt, directStarHoming = false) {
       const targetSpeed = dx * fraction / dt;
       const reaction = Math.min(1, dt / 0.13);
       star.vx = (star.vx ?? targetSpeed) * (1 - reaction) + targetSpeed * reaction;
-      star.x = Math.max(0, Math.min(state.width - star.w, star.x + star.vx * dt));
       const climb = Math.min(28, star.seekSpeed * 0.28) * dt;
-      star.y += Math.max(player.grounded ? -climb : 0, Math.min(climb, dy * fraction));
+      const vertical = Math.max(player.grounded ? -climb : 0, Math.min(climb, dy * fraction));
+      if (starRules >= 3) {
+        moveStarAxis(star, 'x', star.vx * dt, state.width, starObstacles);
+        moveStarAxis(star, 'y', vertical, roomHeight, starObstacles);
+      } else {
+        star.x = Math.max(0, Math.min(state.width - star.w, star.x + star.vx * dt));
+        star.y += vertical;
+      }
     }
   }
   const hitByMine = stepMines(state);

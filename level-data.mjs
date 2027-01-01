@@ -277,6 +277,10 @@ function playableRoom(room) {
   const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   fail(!roomData.stone.some(block => overlaps(rect(spawn), block)), 'The start overlaps stone.');
   fail(!roomData.stone.some(block => overlaps(rect(flag), block)), 'The finish overlaps stone.');
+  for (const [index, star] of roomData.homingStars.entries()) {
+    fail(!roomData.stone.some(block => overlaps(star, block)), 'Move each homing star out of the stone.');
+    fail(!roomData.homingStars.slice(0, index).some(other => overlaps(star, other)), 'Place each homing star in a separate cell.');
+  }
   return roomData;
 }
 
