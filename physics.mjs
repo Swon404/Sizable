@@ -411,6 +411,7 @@ export function tick(state, movement, jump, dt) {
   const horizontal = { ...player, x: Math.min(state.width - player.w, Math.max(0, player.x + velocity * dt)) };
   if (!state.through) {
     for (const block of blocks) {
+      if (block.kind === 'oneWaySand') continue;
       if (overlaps(horizontal, block)) horizontal.x = velocity < 0 ? block.x + block.w : block.x - player.w;
     }
     if (velocity && state.movable) {
@@ -444,6 +445,7 @@ export function tick(state, movement, jump, dt) {
     let hit = null;
     let support = null;
     for (const block of blocks) {
+      if (block.kind === 'oneWaySand' && (player.vy <= 0 || player.y + player.h > block.y + epsilon)) continue;
       if (!overlaps({ ...player, y }, block)) continue;
       if (state.rocketFlight && player.vy < 0 && room.rocketPanels?.includes(block)) {
         state.brokenPanels.add(block);

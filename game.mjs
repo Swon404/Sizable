@@ -1656,10 +1656,20 @@ function drawRoomObjects(room) {
       ctx.fillStyle = '#86f1ff';
       const light = (state.elapsed * 23) % Math.max(1, platform.w - 12);
       ctx.fillRect(platform.x + 4 + light, platform.y + platform.h - 5, 4, 2);
-    } else if (platform.kind === 'sand') {
+    } else if (platform.kind === 'sand' || platform.kind === 'oneWaySand') {
       drawBox(platform, '#9b672f', '#c29158');
       for (let dot = 0; dot < 3; dot++) {
         drawBox({ x: platform.x + 3 + dot * 5, y: platform.y + 4 + (dot * 7) % 10, w: 2, h: 2 }, palette.special);
+      }
+      if (platform.kind === 'oneWaySand') {
+        const mx = platform.x + platform.w / 2;
+        ctx.beginPath();
+        ctx.moveTo(mx - 4, platform.y + 7);
+        ctx.lineTo(mx, platform.y + 3);
+        ctx.lineTo(mx + 4, platform.y + 7);
+        ctx.strokeStyle = '#c5ffc3';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
       }
     } else {
       drawBox(platform, '#804334', '#ca8657');

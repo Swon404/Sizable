@@ -38,6 +38,7 @@ export const objects = {
   speedPickup: { label: 'Speed boost', group: 'Pickups', color: '#25e7f1', size: [1, 1], marker: '»', fixed: true, duration: 4 },
   jumpPickup: { label: 'Jump boost', group: 'Pickups', color: '#87f986', size: [1, 1], marker: '↑', fixed: true, duration: 4 },
   log: { label: 'Falling log', group: 'Hazards', color: '#c37f57', size: [4, 2], marker: '≋', delay: 0.65 },
+  oneWaySand: { label: 'One-way quicksand', group: 'Hazards', color: '#b5be73', size: [4, 1], marker: '^', delay: 0.45, recovery: 1.55, singleRow: true },
   sand: { label: 'Quicksand', group: 'Hazards', color: '#d7a44d', size: [4, 1], marker: '⋯', delay: 0.45, recovery: 1.55, singleRow: true },
   movable: { label: 'Crate', group: 'Cargo', color: '#92d4f5', size: [2, 2], marker: '↔', fixed: true },
   plate: { label: 'Crate plate', group: 'Cargo', color: '#ffbe52', size: [2, 1], marker: '▁' },
@@ -219,9 +220,9 @@ function playableRoom(room) {
   if (firstGate) roomData.gate = firstGate;
   roomData.redPlatforms.push(...moreGates);
   if (of('blue').length) roomData.blue = of('blue').map(rect);
-  for (const item of of('sand')) {
+  for (const item of [...of('sand'), ...of('oneWaySand')]) {
     for (let x = item.x; x < item.x + item.w; x++) {
-      roomData.platforms.push({ ...rect({ ...item, x, w: 1 }), kind: 'sand', delay: item.delay, recovery: item.recovery });
+      roomData.platforms.push({ ...rect({ ...item, x, w: 1 }), kind: item.type, delay: item.delay, recovery: item.recovery });
     }
   }
   const ceiling = one('button');
