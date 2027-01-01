@@ -287,7 +287,15 @@ main[hidden], #level-editor[hidden] { display: none; }
 .playtest-actions :is(button, select) { min-height: 32px; padding: 3px 7px; font-size: 12px; }
 .playtest-actions button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 #playtest-readout { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-#replay-view:not([hidden]) { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 5px; }
+#replay-view:not([hidden]), #tas-view:not([hidden]), #tas-records:not([hidden]) { display: grid; gap: 6px; }
+#replay-view:not([hidden]) { padding-top: 5px; }
+.replay-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.replay-actions:first-child #replay-clock { flex: 1; }
+.tas-seek-label { display: flex; gap: 8px; align-items: center; }
+#tas-seek { flex: 1; min-width: 0; }
+#tas-inputs, .replay-score { color: var(--muted); font-size: 13px; }
+.replay-score { margin: 4px 0 0; }
+#tas-view button { min-height: 32px; padding: 3px 7px; font-size: 12px; }
 #replay-clock { color: var(--accent); font-variant-numeric: tabular-nums; }
 [data-replay] .controls, [data-replay] .keyboard { display: none; }
 [data-landscape][data-replay] .game-layout { grid-template-rows: minmax(0, 1fr); }

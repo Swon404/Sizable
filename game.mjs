@@ -1,5 +1,5 @@
 import { blueBlocks, burnerActive, choose, collisionBoxes, finishKeyNeeded, gravityZones, jumpGateOpen, keyGateOpen, mineBlast, phasePlatformActive, phaseProgress, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
-import { advanceReplay, makeReplay, recordReplayEvent, replayActions, replayStep, startReplay, validReplay } from './replays.mjs';
+import { advanceReplay, makeReplay, recordReplayEvent, replayActions, replayInputRows, replayInputText, replayStep, seekReplayFrame, startReplay, validReplay } from './replays.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
 import { hazardOutline, hitboxNames } from './hitboxes.mjs';
@@ -69,6 +69,10 @@ const playtestHitboxes = element('#playtest-hitboxes');
 const playtestDirection = element('#playtest-direction');
 const playtestJump = element('#playtest-jump');
 const playtestReadout = element('#playtest-readout');
+const tasView = element('#tas-view');
+const tasPause = element('#tas-pause');
+const tasSeek = element('#tas-seek');
+const tasInputs = element('#tas-inputs');
 let backgroundStartedAt = null;
 const runExit = element('#run-exit');
 let challenge = null;
@@ -142,15 +146,19 @@ function formatTime(hundredths) {
   return `${minutes}:${seconds}.${fraction}`;
 }
 
-function recordKey(definition = state.level) {
+const recordCategory = () => playtest?.assisted ? 'tas' : 'regular';
+const tasMilliseconds = frames => frames * replayStep * 1000;
+const recordDisplay = (time, category) => formatTime(category === 'tas' ? Math.floor(tasMilliseconds(time) / 10) : time);
+
+function recordKey(definition = state.level, category = 'regular') {
   const { name, recordVersion, customKey, recordName = name } = definition;
   const suffix = (definition.effectiveHitboxes ?? definition.hitboxes) === 'forgiving' ? ':forgiving' : '';
-  if (customKey) return 'sizable-custom-best:' + customKey + suffix;
+  if (customKey) return 'sizable-custom-best:' + customKey + suffix + (category === 'tas' ? ':tas' : '');
   return `sizable-best:${recordName}${recordVersion ? ':v' + recordVersion : ''}${suffix}`;
 }
 
-function readBest(definition = state.level) {
-  const key = recordKey(definition);
+function readBest(definition = state.level, category = 'regular') {
+  const key = recordKey(definition, category);
   if (sessionRecords.has(key)) return sessionRecords.get(key);
   try {
     const saved = Number(localStorage.getItem(key));
@@ -159,12 +167,12 @@ function readBest(definition = state.level) {
   return null;
 }
 
-function ghostKey() {
-  return `${recordKey()}:ghost`;
+function ghostKey(category = recordCategory()) {
+  return recordKey(state.level, category) + ':ghost';
 }
 
-function readGhost() {
-  const key = ghostKey();
+function readGhost(category = recordCategory()) {
+  const key = ghostKey(category);
   if (sessionGhosts.has(key)) return sessionGhosts.get(key);
   let saved = null;
   try {
@@ -180,44 +188,59 @@ function readGhost() {
 }
 
 function captureGhost(now, final = false) {
-  if (attemptStarted === null || !recording || playtest?.assisted) return;
-  const elapsed = Math.max(0, Math.round(now - attemptStarted));
-  const previous = recording.at(-1);
-  if (previous && !final && elapsed - previous[0] < ghostSampleInterval) return;
+  if (attemptStarted === null || playtest?.assisted) return;
+  recording = sampleGhost(recording, now - attemptStarted, final);
+}
+
+function captureTasGhost(final = false) {
+  if (playtest && attemptStarted !== null) {
+    playtest.ghost = sampleGhost(playtest.ghost, tasMilliseconds(playtest.frames), final);
+  }
+}
+
+function sampleGhost(samples, time, final) {
+  if (!samples) return null;
+  const elapsed = Math.max(0, Math.round(time));
+  const previous = samples.at(-1);
+  if (previous && !final && elapsed - previous[0] < ghostSampleInterval) return samples;
   const { x, y, w, h } = state.player;
   const frame = [elapsed, x, y, w, h].map(Math.round);
   if (state.level.sections) frame.push(state.section);
-  if (previous?.[0] === elapsed) recording[recording.length - 1] = frame;
-  else if (recording.length < ghostSampleLimit) recording.push(frame);
-  else recording = null;
+  if (previous?.[0] === elapsed) samples[samples.length - 1] = frame;
+  else if (samples.length < ghostSampleLimit) samples.push(frame);
+  else return null;
+  return samples;
 }
 
 function activeAttemptMilliseconds(now) {
-  if (playtest?.assisted) return playtest.frames * replayStep * 1000;
+  if (playtest?.assisted) return tasMilliseconds(playtest.frames);
   return attemptStarted === null ? 0 : Math.max(0, (settingsOpenedAt ?? backgroundStartedAt ?? now) - attemptStarted);
 }
 
-function captureReplayAction(action, now = performance.now()) {
-  if (attemptStarted !== null && !playtest?.assisted) replayEvents = recordReplayEvent(replayEvents, activeAttemptMilliseconds(now), action);
+function captureReplayAction(action, now = performance.now(), countForTas = true) {
+  if (attemptStarted === null) return;
+  if (!playtest?.assisted) replayEvents = recordReplayEvent(replayEvents, activeAttemptMilliseconds(now), action);
+  if (playtest && countForTas) playtest.events = recordReplayEvent(playtest.events, playtest.frames, action);
 }
 
 function saveLastReplay(now) {
-  if (playtest?.assisted) return null;
-  const tape = makeReplay(replayEvents, activeAttemptMilliseconds(now));
-  if (tape) lastReplays.set(ghostKey(), { tape, label: 'Last attempt replay' });
+  const tas = recordCategory() === 'tas';
+  const tape = tas ? makeReplay(playtest.events, playtest.frames, true) : makeReplay(replayEvents, activeAttemptMilliseconds(now));
+  if (tape) lastReplays.set(ghostKey(), { tape, label: tas ? 'Last TAS attempt' : 'Last attempt replay' });
   else if (attemptStarted !== null) lastReplays.delete(ghostKey());
   return tape;
 }
 
-function readBestReplay() {
-  const tape = readGhost()?.replay;
-  return validReplay(tape) ? { tape, label: 'Best ghost replay' } : null;
+function readBestReplay(category = recordCategory()) {
+  const tape = readGhost(category)?.replay;
+  return validReplay(tape) ? { tape, label: category === 'tas' ? 'Best TAS replay' : 'Best ghost replay' } : null;
 }
 
 function beginAttempt() {
   if (!state.finished && !settings.open && !customLibrary.open && !document.hidden && attemptStarted === null) {
     attemptStarted = performance.now();
     captureGhost(attemptStarted);
+    captureTasGhost();
   }
 }
 
@@ -241,38 +264,44 @@ function updateRunClock(now) {
 }
 
 function showBest() {
-  bestClock.textContent = bestTime === null ? '—' : formatTime(bestTime);
+  bestClock.textContent = bestTime === null ? '—' : recordDisplay(bestTime, recordCategory());
 }
 
 function recordFinish(now) {
-  const time = Math.max(1, elapsedTime(now));
+  const category = recordCategory();
+  const tas = category === 'tas';
+  const time = Math.max(1, tas ? playtest.frames : elapsedTime(now));
   const previous = bestTime;
   const improved = previous === null || time < previous;
   if (improved) {
     bestTime = time;
-    sessionRecords.set(recordKey(), time);
-    try { localStorage.setItem(recordKey(), String(time)); } catch { /* Retain the record for this session. */ }
+    const key = recordKey(state.level, category);
+    sessionRecords.set(key, time);
+    try { localStorage.setItem(key, String(time)); } catch { /* Retain the record for this session. */ }
   }
   captureGhost(now, true);
+  captureTasGhost(true);
+  const samples = tas ? playtest.ghost : recording;
   const tape = saveLastReplay(now);
   const previousGhost = readGhost();
-  if (recording?.length >= 2 && (!previousGhost || time < previousGhost.time)) {
-    const ghost = { time, frames: recording, ...(tape ? { replay: tape } : {}) };
+  if (samples?.length >= 2 && (!previousGhost || time < previousGhost.time)) {
+    const ghost = { time, frames: samples, ...(tape ? { replay: tape } : {}) };
     sessionGhosts.set(ghostKey(), ghost);
     try { localStorage.setItem(ghostKey(), JSON.stringify(ghost)); } catch { /* Keep a session copy. */ }
   }
   raceButton.hidden = !readGhost();
+  raceButton.textContent = tas ? 'Race TAS ghost' : 'Race best ghost';
   finishWatchLast.hidden = Boolean(challenge) || !tape;
   finishWatchBest.hidden = Boolean(challenge) || !readBestReplay();
   raceResult.hidden = !raceGhost;
   if (raceGhost) {
     const difference = time - raceGhost.time;
     raceResult.textContent = difference === 0 ? 'You tied the ghost!' :
-      difference < 0 ? `You beat the ghost by ${formatTime(-difference)}!` : `The ghost finished ${formatTime(difference)} ahead.`;
+      difference < 0 ? `You beat the ghost by ${recordDisplay(-difference, category)}!` : `The ghost finished ${recordDisplay(difference, category)} ahead.`;
   }
-  runClock.textContent = formatTime(time);
+  runClock.textContent = recordDisplay(time, category);
   showBest();
-  element('#finish-time').textContent = `Time ${formatTime(time)} · Best ${formatTime(bestTime)}`;
+  element('#finish-time').textContent = (tas ? 'TAS ' : '') + `Time ${recordDisplay(time, category)} · Best ${recordDisplay(bestTime, category)}` + (tas ? ` · ${time} frames` : '');
   recordMessage.hidden = !improved;
   previousBest.hidden = !improved || previous === null;
   if (!improved) return;
@@ -280,9 +309,10 @@ function recordFinish(now) {
     recordMessage.textContent = 'First record!';
   } else {
     const difference = previous - time;
-    const margin = difference < 6000 ? `${(difference / 100).toFixed(2)}s` : formatTime(difference);
+    const margin = tas ? difference + (difference === 1 ? ' frame' : ' frames')
+      : difference < 6000 ? `${(difference / 100).toFixed(2)}s` : formatTime(difference);
     recordMessage.textContent = `You broke your record by ${margin}!`;
-    previousBest.textContent = `Previous best ${formatTime(previous)}`;
+    previousBest.textContent = `Previous best ${recordDisplay(previous, category)}`;
   }
 }
 
@@ -396,7 +426,9 @@ function load(index, ghost = null, definition = rooms[index]) {
   state = start(index, 0, withHitboxes(definition, challenge?.hitboxes));
   if (playtest) {
     playtest.frames = 0;
-    playtest.assisted = playtest.paused || playtest.speed !== 1;
+    playtest.events = [];
+    playtest.ghost = [];
+    playtest.assisted = playtest.paused || playtest.speed !== 1 || ghost?.category === 'tas';
     playtestDirection.value = '0';
     accumulator = 0;
   }
@@ -411,8 +443,8 @@ function load(index, ghost = null, definition = rooms[index]) {
 function preparePlayView() {
   selectLevelMusic(state.index);
   ghostTarget.hidden = !raceGhost;
-  if (raceGhost) element('#ghost-time').textContent = formatTime(raceGhost.time);
-  bestTime = readBest();
+  if (raceGhost) element('#ghost-time').textContent = recordDisplay(raceGhost.time, raceGhost.category);
+  bestTime = readBest(state.level, recordCategory());
   showBest();
   updateRunClock(performance.now());
   setPicker(false);
@@ -1065,11 +1097,23 @@ function openSettings(showRuns = false, showReplays = false) {
 settingsToggle.addEventListener('click', () => openSettings());
 replayMenu.addEventListener('click', () => {
   if (challenge) return;
-  watchLast.disabled = !lastReplays.has(ghostKey());
-  watchBest.disabled = !readBestReplay();
+  watchLast.disabled = !lastReplays.has(ghostKey('regular'));
+  watchBest.disabled = !readBestReplay('regular');
+  const regularBest = readBest(state.level, 'regular');
+  const tasBest = readBest(state.level, 'tas');
+  const regularSummary = element('#regular-best-summary');
+  regularSummary.hidden = !playtest;
+  regularSummary.textContent = 'Regular best ' + (regularBest === null ? '—' : recordDisplay(regularBest, 'regular'));
+  element('#tas-records').hidden = !playtest;
+  element('#tas-best-summary').textContent = 'TAS best ' + (tasBest === null ? '—' : recordDisplay(tasBest, 'tas') + ' · ' + tasBest + ' frames');
+  element('#watch-tas-last').disabled = !lastReplays.has(ghostKey('tas'));
+  element('#watch-tas-best').disabled = !readBestReplay('tas');
+  element('#race-tas').disabled = !readGhost('tas');
+  element('#race-regular').hidden = !playtest;
+  element('#race-regular').disabled = !readGhost('regular');
   const notice = element('#replay-availability');
   notice.hidden = !watchLast.disabled && !watchBest.disabled;
-  notice.textContent = readGhost() && watchBest.disabled
+  notice.textContent = readGhost('regular') && watchBest.disabled
     ? 'This older ghost is available for racing. Set a new record to replay its moves.'
     : watchLast.disabled ? 'Finish or reset an attempt to replay it.' : 'Set a record to replay your best ghost.';
   openSettings(false, true);
@@ -1083,7 +1127,7 @@ function openReplayView(replay, opener) {
   playback = {
     ...startReplay(state.index, state.level, replay.tape),
     label: replay.label, since: now, pausedAt: now, hiddenAt: null, opener,
-    completeHidden: complete.hidden, headerInert: header.inert, gameInert: gameLayout.inert,
+    completeHidden: complete.hidden, headerInert: header.inert, gameInert: gameLayout.inert, reviewFrame: null,
   };
   complete.hidden = true;
   choices.hidden = true;
@@ -1091,6 +1135,11 @@ function openReplayView(replay, opener) {
   gameLayout.inert = true;
   playSurface.setAttribute('data-replay', '');
   replayView.hidden = false;
+  tasView.hidden = playback.tape.clock !== 'frames';
+  tasSeek.max = playback.tape.duration;
+  tasSeek.value = 0;
+  tasPause.textContent = 'Pause';
+  tasInputs.value = '';
   syncPlaytestTools();
   replayClose.focus({ preventScroll: true });
 }
@@ -1111,12 +1160,47 @@ function closeReplayView() {
   (completeHidden ? replayMenu : opener).focus({ preventScroll: true });
 }
 
+function replayCue(replayState, outcome) {
+  if (replayState.mineCues.length) for (const cue of new Set(replayState.mineCues)) playCue(cue);
+  if (outcome === 'hazard' || outcome === 'fall' || outcome === 'finishDestroyed') playCue('death');
+}
+
+function tasPosition(now = performance.now()) {
+  const elapsed = Math.max(0, (playback.hiddenAt ?? now) - playback.since);
+  return playback.reviewFrame ?? Math.min(playback.tape.duration, Math.floor(elapsed / (replayStep * 1000) + 1e-7));
+}
+
+function reviewTasFrame(frame) {
+  playback.reviewFrame = Math.max(0, Math.min(playback.tape.duration, frame));
+}
+
+function toggleTasReplay() {
+  if (playback.reviewFrame === null) reviewTasFrame(tasPosition());
+  else {
+    const startAt = playback.reviewFrame === playback.tape.duration ? 0 : playback.reviewFrame;
+    playback.since = performance.now() - tasMilliseconds(startAt);
+    playback.reviewFrame = null;
+  }
+}
+
 function drawReplayView(now) {
-  const elapsed = Math.min(playback.tape.duration, Math.max(0, (playback.hiddenAt ?? now) - playback.since));
-  advanceReplay(playback, elapsed, (replayState, outcome) => {
-    if (replayState.mineCues.length) for (const cue of new Set(replayState.mineCues)) playCue(cue);
-    if (outcome === 'hazard' || outcome === 'fall' || outcome === 'finishDestroyed') playCue('death');
-  });
+  let elapsed;
+  if (playback.tape.clock === 'frames') {
+    const frame = tasPosition(now);
+    seekReplayFrame(playback, frame, playback.reviewFrame === null ? replayCue : undefined);
+    if (frame === playback.tape.duration) reviewTasFrame(frame);
+    tasSeek.value = frame;
+    tasPause.textContent = playback.reviewFrame === null ? 'Pause' : frame === playback.tape.duration ? 'Replay' : 'Resume';
+    element('#tas-back').disabled = frame === 0;
+    element('#tas-forward').disabled = frame === playback.tape.duration;
+    const entry = playback.tape.events[playback.cursor - 1];
+    tasInputs.value = 'Frame ' + frame + ' / ' + playback.tape.duration + ' · ' +
+      (entry?.[0] === frame ? replayInputText(entry[1]) : 'No input');
+    elapsed = tasMilliseconds(frame);
+  } else {
+    elapsed = Math.min(playback.tape.duration, Math.max(0, (playback.hiddenAt ?? now) - playback.since));
+    advanceReplay(playback, elapsed, replayCue);
+  }
   const text = playback.label + ' · ' + formatTime(Math.floor(elapsed / 10));
   if (replayClock.textContent !== text) replayClock.textContent = text;
   const live = { state, raceGhost, celebration, hazardFlash };
@@ -1132,13 +1216,26 @@ function drawReplayView(now) {
   }
 }
 
-for (const button of [watchLast, finishWatchLast]) {
-  button.addEventListener('click', () => openReplayView(lastReplays.get(ghostKey()), button));
+for (const [button, category] of [[watchLast, 'regular'], [element('#watch-tas-last'), 'tas'], [finishWatchLast]]) {
+  button.addEventListener('click', () => openReplayView(lastReplays.get(ghostKey(category)), button));
 }
-for (const button of [watchBest, finishWatchBest]) {
-  button.addEventListener('click', () => openReplayView(readBestReplay(), button));
+for (const [button, category] of [[watchBest, 'regular'], [element('#watch-tas-best'), 'tas'], [finishWatchBest]]) {
+  button.addEventListener('click', () => openReplayView(readBestReplay(category), button));
 }
 replayClose.addEventListener('click', closeReplayView);
+tasPause.addEventListener('click', toggleTasReplay);
+element('#tas-back').addEventListener('click', () => reviewTasFrame(tasPosition() - 1));
+element('#tas-forward').addEventListener('click', () => reviewTasFrame(tasPosition() + 1));
+tasSeek.addEventListener('input', () => reviewTasFrame(tasSeek.valueAsNumber));
+element('#tas-download').addEventListener('click', () => {
+  const log = ['Frame\tInputs', ...Array.from(replayInputRows(playback.tape), row => row.join('\t'))];
+  const url = URL.createObjectURL(new Blob([log.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'sizable-tas-inputs.tsv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 try {
   const overlay = localStorage.getItem('sizable-hitbox-overlay');
   if (['off', 'active', 'compare'].includes(overlay)) hitboxOverlay.value = overlay;
@@ -1168,10 +1265,19 @@ for (const button of [element('#restart'), element('#restart-level')]) {
   button.addEventListener('click', () => retryAttempt(performance.now()));
 }
 element('#retry').addEventListener('click', () => restart());
-raceButton.addEventListener('click', () => {
-  const ghost = readGhost();
-  if (ghost) restart(ghost);
-});
+function raceRecord(category) {
+  const ghost = readGhost(category);
+  if (!ghost) return;
+  if (playtest && category === 'regular') {
+    playtest.paused = false;
+    playtest.speed = 1;
+  }
+  restart({ ...ghost, category });
+}
+
+raceButton.addEventListener('click', () => raceRecord(recordCategory()));
+element('#race-regular').addEventListener('click', () => raceRecord('regular'));
+element('#race-tas').addEventListener('click', () => raceRecord('tas'));
 element('#next').addEventListener('click', () => {
   if (challenge) {
     if (challenge.phase === 'between') {
@@ -1244,6 +1350,11 @@ window.addEventListener('keydown', event => {
   const { code } = event;
   if (playback) {
     if (code === 'Escape') closeReplayView();
+    else if (playback.tape.clock === 'frames' && ['KeyP', 'Comma', 'Period'].includes(code)) {
+      event.preventDefault();
+      if (code === 'KeyP' && !event.repeat) toggleTasReplay();
+      else if (code === 'Comma' || code === 'Period') reviewTasFrame(tasPosition() + (code === 'Comma' ? -1 : 1));
+    }
     return;
   }
   if (code === 'Space' && playtest && event.target.closest('#playtest-tools button')) return;
@@ -1379,7 +1490,7 @@ function drawGhost({ x, y, w, h }) {
 
 function drawRaceGhost(now) {
   if (!raceGhost || state.finished) return;
-  const elapsed = attemptStarted === null ? 0 : (settingsOpenedAt ?? backgroundStartedAt ?? now) - attemptStarted;
+  const elapsed = activeAttemptMilliseconds(now);
   const { frames } = raceGhost;
   if (elapsed > frames[frames.length - 1][0] + 300) return;
   while (ghostCursor + 1 < frames.length && frames[ghostCursor + 1][0] <= elapsed) ghostCursor++;
@@ -1994,11 +2105,7 @@ function drawRoomObjects(room) {
 
 function startCelebration(now) {
   resizeHolds.clear();
-  if (playtest?.assisted) {
-    updateRunClock(now);
-    element('#finish-time').textContent = 'Assisted test clear';
-    for (const item of [recordMessage, previousBest, raceResult, raceButton, finishWatchLast, finishWatchBest]) item.hidden = true;
-  } else recordFinish(now);
+  recordFinish(now);
   const { flag } = state.room;
   const { customKey, name } = state.level;
   if (customKey && !playtest?.assisted) onPlaytestClear?.();
@@ -2221,9 +2328,18 @@ function syncPlaytestTools() {
   if (playtestReadout.value !== readout) playtestReadout.value = readout;
 }
 
+function markAssisted() {
+  if (playtest.assisted) return;
+  playtest.assisted = true;
+  raceGhost = null;
+  ghostTarget.hidden = true;
+  bestTime = readBest(state.level, 'tas');
+  showBest();
+}
+
 function setPlaytestPaused(paused) {
   playtest.paused = paused;
-  if (paused) playtest.assisted = true;
+  if (paused) markAssisted();
   accumulator = 0;
   syncPlaytestTools();
 }
@@ -2245,7 +2361,7 @@ playtestPause.addEventListener('click', togglePlaytestPause);
 playtestStep.addEventListener('click', advancePlaytestFrame);
 playtestSpeed.addEventListener('change', () => {
   playtest.speed = Number(playtestSpeed.value);
-  if (playtest.speed !== 1) playtest.assisted = true;
+  if (playtest.speed !== 1) markAssisted();
   accumulator = 0;
   syncPlaytestTools();
 });
@@ -2269,9 +2385,11 @@ function simulateFrame(now, movement) {
   const rocketBefore = state.rocket;
   const burnerWasOff = state.elapsed === 0 || !burnerActive(state);
   const finishWasBlocked = state.finishBlocked;
-  captureReplayAction(movement + 1 + (jump ? 3 : 0), now);
-  if (playtest && !state.choices) playtest.frames++;
+  const advances = !state.choices;
+  if (playtest && advances) playtest.frames++;
+  captureReplayAction(movement + 1 + (jump ? 3 : 0), now, advances);
   const outcome = tick(state, movement, jump, replayStep);
+  if (advances) captureTasGhost();
   if (state.mineCues.length) for (const cue of new Set(state.mineCues)) playCue(cue);
   if (state.finishBlocked && !finishWasBlocked) report('Collect every Finish key first.');
   if (state.room.burner && burnerWasOff && burnerActive(state)) playCue('burner');
@@ -2303,6 +2421,7 @@ function simulateFrame(now, movement) {
       fitRoomView();
       updateLevelLabel();
       captureGhost(now, true);
+      captureTasGhost(true);
       report(sectionLabel + ' cleared. ' + state.room.name + '.');
     } else {
       startCelebration(now);

@@ -74,7 +74,19 @@
       </div>
       <output id="playtest-readout" title="The physics advances in 120 steps per second."></output>
     </section>
-    <div id="replay-view" hidden><output id="replay-clock"></output><button id="replay-close" type="button">Back to game</button></div>
+    <section id="replay-view" aria-label="Replay" hidden>
+      <div class="replay-actions"><output id="replay-clock"></output><button id="replay-close" type="button">Back to game</button></div>
+      <div id="tas-view" hidden>
+        <div class="replay-actions">
+          <button id="tas-pause" type="button" title="Pause or resume (P)">Pause</button>
+          <button id="tas-back" type="button" title="Step back one frame (comma)">Step back</button>
+          <button id="tas-forward" type="button" title="Step forward one frame (period)">Step forward</button>
+          <button id="tas-download" type="button">Download input log</button>
+        </div>
+        <label class="tas-seek-label">Frame <input id="tas-seek" type="range" min="0" max="0" value="0" step="1"></label>
+        <output id="tas-inputs"></output>
+      </div>
+    </section>
     <p class="keyboard">Keyboard: A / D move · Space jumps · ← / → change width · ↓ / ↑ change height · R resets size</p>
     <p id="status" role="status"></p>
     <dialog id="settings" aria-labelledby="settings-title">
@@ -97,9 +109,17 @@
           <canvas id="hitbox-sample" width="250" height="88" aria-label="Original rectangular and forgiving spike and burner outlines" hidden></canvas>
         </div>
         <div id="replay-options" hidden>
+          <p id="regular-best-summary" class="replay-score" hidden></p>
           <button id="watch-last" type="button">Replay last attempt</button>
           <button id="watch-best" type="button">Replay best ghost</button>
+          <button id="race-regular" type="button" hidden>Race regular ghost</button>
           <p id="replay-availability" hidden>Play an attempt to record its moves.</p>
+          <div id="tas-records" hidden>
+            <p id="tas-best-summary" class="replay-score"></p>
+            <button id="watch-tas-last" type="button">Replay last TAS</button>
+            <button id="watch-tas-best" type="button">Replay best TAS</button>
+            <button id="race-tas" type="button">Race TAS ghost</button>
+          </div>
         </div>
         <div id="run-setup" hidden>
           <label>Mode <select id="run-mode"><option value="lives">Five Lives</option><option value="time">Time Trial</option><option value="pb">One-attempt PB</option></select></label>
