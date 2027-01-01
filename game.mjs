@@ -1412,7 +1412,7 @@ function drawHitboxOverlay(room) {
   for (const spikes of room.quadSpikes || []) drawHazardBounds(ctx, 'quadSpikes', spikes, mode);
   for (const spikes of room.ceilingSpikes || []) drawHazardBounds(ctx, 'ceilingSpikes', spikes, mode);
   if (room.burner && (burnerActive(state) || mode === 'compare')) drawHazardBounds(ctx, 'burner', room.burner, mode);
-  for (const ball of [...state.fireballs, ...state.homingStars]) {
+  for (const ball of [...state.fireballs, ...state.shootingStars]) {
     ctx.strokeStyle = '#ff82b3';
     ctx.setLineDash([4, 3]);
     if (mode !== 'forgiving') ctx.strokeRect(ball.x, ball.y, ball.w, ball.h);
@@ -1791,7 +1791,7 @@ function drawRoomObjects(room) {
     ctx.fill();
     ctx.restore();
   }
-  for (const star of state.homingStars) {
+  for (const star of state.shootingStars) {
     const radius = star.w / 2;
     ctx.save();
     ctx.translate(star.x + radius, star.y + radius);

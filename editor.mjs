@@ -182,6 +182,7 @@ export function createEditor(root, play, close) {
   palette.append(categories, navigation);
 
   const groups = new Map();
+  const categoriesByName = new Map();
   let activeCategory;
   back.addEventListener('click', () => {
     groups.get(activeCategory.textContent).hidden = true;
@@ -209,6 +210,7 @@ export function createEditor(root, play, close) {
       });
       categories.append(category);
       groups.set(spec.group, group);
+      categoriesByName.set(spec.group, category);
       palette.append(group);
     }
     const button = document.createElement('button');
@@ -218,6 +220,18 @@ export function createEditor(root, play, close) {
     button.textContent = spec.label;
     button.addEventListener('click', () => setTool(type));
     groups.get(spec.group).append(button);
+  }
+
+  function syncObjectPalette(item) {
+    if (!item) return;
+    const spec = objects[item.type];
+    const group = groups.get(spec.group);
+    if (!group) return;
+    activeCategory = categoriesByName.get(spec.group);
+    heading.textContent = spec.group;
+    categories.hidden = true;
+    navigation.hidden = false;
+    for (const value of groups.values()) value.hidden = value !== group;
   }
 
   function render() {
@@ -241,8 +255,10 @@ export function createEditor(root, play, close) {
     find('erase-tool').setAttribute('aria-pressed', String(tool === 'erase'));
     find('pan-tool').setAttribute('aria-pressed', String(tool === 'pan'));
     canvas.toggleAttribute('data-pan', tool === 'pan');
+    const selectedItem = tool === 'select' ? room().objects[selected] : null;
+    const paletteType = selectedItem?.type ?? (['select', 'erase', 'pan'].includes(tool) ? null : tool);
     for (const button of find('palette').querySelectorAll('[data-object]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.object === tool));
+      button.setAttribute('aria-pressed', String(button.dataset.object === paletteType));
       button.disabled = current.level.version === 1 && button.dataset.object.endsWith('Pickup');
     }
     find('help').textContent = tool === 'select' ? 'Select or drag an object. Drag any corner grip to resize, or choose an overlapping object in the inspector.'
@@ -312,6 +328,7 @@ export function createEditor(root, play, close) {
       picker.value = String(selected);
       picker.addEventListener('change', () => {
         selected = Number(picker.value);
+        syncObjectPalette(room().objects[selected]);
         renderInspector();
         draw();
         panel.querySelector('select').focus({ preventScroll: true });
@@ -331,7 +348,7 @@ export function createEditor(root, play, close) {
       const title = item.type === 'mine' && key === 'delay' ? 'Fuse seconds' : label;
       panel.append(inspectorInput(title, item[key], value => { item[key] = value; }, { type: 'number', min: 0.05, max: 120, step: 'any' }));
     }
-    if (item.type === 'homingStar') panel.append(inspectorInput('Chase speed', item.seekSpeed, value => { item.seekSpeed = value; }, { type: 'number', min: 20, max: 400 }));
+    if (item.type === 'shootingStar') panel.append(inspectorInput('Chase speed', item.seekSpeed, value => { item.seekSpeed = value; }, { type: 'number', min: 20, max: 400 }));
     if (item.type === 'mine') {
       const label = document.createElement('label');
       label.textContent = 'Blast area';
@@ -593,6 +610,7 @@ export function createEditor(root, play, close) {
         }
         selectionPoint = point;
         const item = room().objects[selected];
+        if (item) syncObjectPalette(item);
         if (item) drag.original = { x: item.x, y: item.y };
       }
     } else if (tool === 'erase') erase(point);
@@ -664,6 +682,7 @@ export function createEditor(root, play, close) {
       else { message('This room has reached its 500-object limit.'); draw(); return; }
       selected = existing >= 0 ? existing : list.length - 1;
       finished.changed = true;
+      syncObjectPalette(room().objects[selected]);
     }
     if (!cancelled && finished.changed) commit(finished.before);
     else render();
