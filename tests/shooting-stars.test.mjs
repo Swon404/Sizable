@@ -122,10 +122,27 @@ test('version 3 replay physics keeps the previous gap behavior', () => {
   assert.equal(state.shootingStars[0].x, 396);
 });
 
+test('Star Slide keeps its stars penned until the ice-ledge switch is pressed', () => {
+  const state = start(78, 0, rooms[78]);
+  const divider = state.room.gate;
+  for (let i = 0; i < 960; i++) tick(state, 0, false, 1 / 120);
+  assert.equal(state.opened, false);
+  assert.ok(state.shootingStars.every(star => star.x >= divider.x && star.y + star.h <= divider.y));
+
+  const { button } = state.room;
+  Object.assign(state.player, { x: button.x, y: button.y + button.h - state.player.h, vy: 0, grounded: true });
+  tick(state, 0, false, 1 / 120);
+  assert.equal(state.opened, true);
+  for (let i = 0; i < 1200; i++) tick(state, 0, false, 1 / 120);
+  assert.ok(state.shootingStars.some(star => star.y >= divider.y + divider.h || star.x < divider.x));
+  assert.equal(start(78, 0, rooms[78]).opened, false);
+});
+
 test('Star Slide stars go around the divider without overlapping while the player is airborne', () => {
   for (const version of [4, 5]) {
     const state = start(78, 0, rooms[78]);
-    state.shootingStars.forEach((star, i) => { star.y = (8 + i) * 18; });
+    state.opened = true;
+    state.shootingStars.forEach((star, i) => { star.x = 53 * 18; star.y = (8 + i) * 18; });
     for (let i = 0; i < 1200; i++) {
       Object.assign(state.player, { x: 43 * 18, y: 18, vy: 0, grounded: false });
       tick(state, 0, false, 1 / 120, version);

@@ -5,6 +5,7 @@ export const roomHeight = 25 * cell;
 const wideRoomWidth = 66 * cell;
 
 const box = (x, y, w, h) => ({ x, y, w, h });
+const tiles = (column, row, width, height) => box(column * cell, row * cell, width * cell, height * cell);
 const routeKey = (x, y, channel = 1) => ({ ...box(x, y, cell, cell), channel });
 const keyGate = (x, y, w, h, channel = 1) => ({ ...box(x, y, w, h), channel });
 const ceiling = box(0, 0, roomWidth, cell);
@@ -1710,10 +1711,10 @@ export const rooms = [
     spawn: { x: 18, y: 396 },
     flag: { x: 936, y: 360, w: 36, h: 36 },
     shootingStars: [
-      { x: 954, y: 18, w: 18, h: 18, seekSpeed: 110 },
-      { x: 954, y: 36, w: 18, h: 18, seekSpeed: 110 },
-      { x: 954, y: 54, w: 18, h: 18, seekSpeed: 110 },
-      { x: 954, y: 72, w: 18, h: 18, seekSpeed: 110 },
+      { x: 954, y: 108, w: 18, h: 18, seekSpeed: 110 },
+      { x: 954, y: 126, w: 18, h: 18, seekSpeed: 110 },
+      { x: 954, y: 144, w: 18, h: 18, seekSpeed: 110 },
+      { x: 954, y: 162, w: 18, h: 18, seekSpeed: 110 },
     ],
     mines: [
       { x: 954, y: 396, w: 18, h: 18, delay: 0.95, reach: 0 },
@@ -1723,6 +1724,10 @@ export const rooms = [
       { x: 882, y: 396, w: 18, h: 18, delay: 0.95, reach: 0 },
       { x: 864, y: 396, w: 18, h: 18, delay: 0.95, reach: 0 },
     ],
+    button: tiles(37, 13, 4, 1),
+    buttonSide: "floor",
+    gate: tiles(52, 10, 2, 1),
+    redPlatforms: [tiles(51, 5, 1, 6), tiles(52, 5, 2, 1), tiles(52, 1, 1, 22)],
     stone: [
       { x: 0, y: 0, w: 972, h: 18 },
       { x: 0, y: 396, w: 108, h: 54 },
@@ -1754,7 +1759,7 @@ export const rooms = [
       { x: 162, y: 396, w: 36, h: 18, velocity: 227 },
     ],
     hitboxes: "forgiving",
-    recordVersion: 4,
+    recordVersion: 5,
   },
   {
     name: 'The cold line',
@@ -2185,7 +2190,7 @@ export const rooms = [
     spawn: { x: 90, y: 378 },
     flag: { x: 936, y: 18, w: 36, h: 36 },
     shootingStars: [
-      { x: 0, y: 18, w: 18, h: 18, seekSpeed: 110 },
+      { x: 900, y: 288, w: 18, h: 18, seekSpeed: 110 },
     ],
     mines: [
       { x: 954, y: 360, w: 18, h: 18, delay: 0.95, reach: 0 },
@@ -2259,7 +2264,7 @@ export const rooms = [
     gate: { x: 810, y: 18, w: 36, h: 360 },
     button: { x: 648, y: 18, w: 36, h: 18 },
     hitboxes: "forgiving",
-    recordVersion: 6,
+    recordVersion: 7,
   },
   {
     name: 'Critical damping',
@@ -2397,9 +2402,12 @@ export const rooms = [
     spawn: { x: 90, y: 396 },
     flag: { x: 900, y: 360, w: 36, h: 36 },
     shootingStars: [
-      { x: 522, y: 378, w: 18, h: 18, seekSpeed: 55 },
+      { x: 540, y: 378, w: 18, h: 18, seekSpeed: 55 },
       { x: 882, y: 378, w: 18, h: 18, seekSpeed: 50 },
     ],
+    button: box(270, 378, 36, 18),
+    buttonSide: "floor",
+    gate: box(324, 378, 18, 18),
     stone: [
       { x: 0, y: 0, w: 972, h: 18 },
       { x: 0, y: 396, w: 972, h: 54 },
@@ -2413,7 +2421,7 @@ export const rooms = [
       { x: 486, y: 342, w: 18, h: 18, finish: true },
     ],
     hitboxes: "forgiving",
-    recordVersion: 3,
+    recordVersion: 4,
   },
   {
     name: "Blast Doors",
@@ -2458,5 +2466,92 @@ export const rooms = [
     ],
     hitboxes: "forgiving",
     recordVersion: 3,
+  },
+  {
+    name: 'Relay Pocket',
+    width: wideRoomWidth,
+    spawn: { x: 90, y: 396 },
+    stone: [wideCeiling, wideFloor, tiles(12, 1, 4, 20), tiles(18, 21, 3, 1),
+      tiles(21, 19, 6, 3), tiles(46, 1, 4, 20)],
+    keys: [{ ...tiles(24, 18, 1, 1), finish: true }],
+    timed: { ...tiles(32, 21, 2, 1), duration: 2.7 },
+    spikes: [tiles(40, 21, 3, 1)],
+    gate: tiles(60, 1, 1, 21),
+    flag: flag(1134, 396),
+  },
+  {
+    name: 'Demolition Relay',
+    sections: [
+      {
+        name: 'Fuse Alley',
+        width: wideRoomWidth,
+        spawn: { x: 90, y: 396 },
+        stone: [wideCeiling, wideFloor, tiles(19, 1, 1, 21), tiles(45, 1, 1, 21)],
+        mines: [{ ...tiles(18, 21, 1, 1), delay: 0.85, reach: 0 },
+          { ...tiles(44, 21, 1, 1), delay: 0.65, reach: 0 }],
+        spikes: [tiles(11, 21, 2, 1), tiles(29, 21, 3, 1)],
+        flag: flag(1116, 396),
+      },
+      {
+        name: 'The Breach',
+        width: wideRoomWidth,
+        spawn: { x: 90, y: 396 },
+        stone: [wideCeiling, wideFloor, tiles(14, 1, 6, 20),
+          tiles(30, 1, 1, 21), tiles(42, 20, 6, 2)],
+        mines: [{ ...tiles(28, 21, 1, 1), delay: 0.9, reach: 2 }],
+        timed: { ...tiles(39, 21, 2, 1), duration: 2.25 },
+        gate: tiles(59, 1, 1, 21),
+        keys: [{ ...tiles(45, 19, 1, 1), finish: true }],
+        spikes: [tiles(52, 21, 3, 1)],
+        flag: flag(1134, 396),
+      },
+    ],
+  },
+  {
+    name: 'Backward Ladder',
+    width: wideRoomWidth,
+    spawn: { x: 90, y: 396 },
+    stone: [wideCeiling, tiles(0, 22, 15, 3), tiles(34, 14, 3, 1), tiles(46, 12, 20, 13)],
+    lava: [tiles(15, 24, 31, 1)],
+    platforms: [
+      ...quicksand(180, 360, 6, 'oneWaySand'),
+      ...quicksand(288, 324, 6, 'oneWaySand'),
+      ...quicksand(396, 288, 6, 'oneWaySand'),
+      ...quicksand(504, 252, 7, 'oneWaySand'),
+      ...quicksand(666, 216, 6, 'oneWaySand'),
+    ],
+    mirrors: [tiles(43, 8, 15, 4)],
+    lowGravity: [tiles(37, 6, 10, 8)],
+    keys: [{ ...tiles(40, 10, 1, 1), finish: true }],
+    spikes: [tiles(57, 11, 2, 1)],
+    flag: flag(1116, 216),
+  },
+  {
+    name: 'Ceiling Return',
+    width: wideRoomWidth,
+    spawn: { x: 90, y: 396 },
+    stone: [wideCeiling, wideFloor, tiles(22, 7, 5, 15), tiles(45, 1, 4, 17)],
+    gravityPads: [tiles(14, 21, 4, 1), tiles(37, 1, 4, 1)],
+    ceilingSpikes: [tiles(19, 1, 2, 1), tiles(28, 1, 2, 1)],
+    keys: [{ ...tiles(34, 1, 1, 1), finish: true }],
+    timed: { ...tiles(51, 21, 2, 1), duration: 1.35 },
+    gate: tiles(60, 1, 1, 21),
+    spikes: [tiles(54, 21, 3, 1)],
+    flag: flag(1134, 396),
+  },
+  {
+    name: 'Star Lock',
+    width: wideRoomWidth,
+    spawn: { x: 90, y: 396 },
+    stone: [wideCeiling, wideFloor, tiles(15, 1, 4, 20), tiles(25, 20, 6, 2),
+      tiles(44, 20, 5, 2), tiles(53, 1, 4, 20)],
+    button: tiles(28, 19, 3, 1),
+    buttonSide: 'floor',
+    gate: tiles(36, 1, 1, 21),
+    shootingStars: [{ ...tiles(44, 19, 1, 1), seekSpeed: 65 },
+      { ...tiles(57, 21, 1, 1), seekSpeed: 60 }],
+    keys: [{ ...tiles(47, 18, 1, 1), finish: true }],
+    spikes: [tiles(39, 21, 2, 1)],
+    flag: flag(1134, 396),
   },
 ];

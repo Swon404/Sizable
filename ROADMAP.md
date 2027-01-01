@@ -1,6 +1,6 @@
 # Sizable roadmap
 
-**Editor available.** The campaign has 103 numbered levels. The editor supports a local library, multi-room drafts, every existing object type, undo/redo, playtesting, and JSON import/export. Custom levels have their own records and ghosts for each saved revision.
+**Editor available.** The campaign has 108 numbered levels. The editor supports a local library, multi-room drafts, every existing object type, undo/redo, playtesting, and JSON import/export. Custom levels have their own records and ghosts for each saved revision.
 
 ## 1. Finish testing the editor
 
@@ -30,7 +30,8 @@
 - **96–100 shipped.** Gravity switches, ceiling spikes, and a three-room finale complete the campaign.
 - **81–85 shipped.** Route keys open matching gates and make detours necessary.
 - Playtest the three-room finale on a physical iPhone and tune the final countdowns if needed.
-- Levels 101–103 extend the campaign with shooting stars, destructible mine routes, finish keys, and one-way quicksand. Build the next batch around new combinations of those mechanics.
+- Levels 101–103 extend the campaign with shooting stars, destructible mine routes, finish keys, and one-way quicksand. Levels 104 through 108 build on those objects with timed routes, mirror zones, gravity flips, and a late shooting-star release.
+- Every fifth level after 100 showcases a newer editor object. Level 105 combines two mine layouts. Reserve Level 110 for the next showcase and keep its Special Level slot.
 
 ## 4. Add shortcuts and generation
 
