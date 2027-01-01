@@ -456,7 +456,7 @@ export function inMirrorZone(state) {
   return Boolean(state.room.mirrors?.some(zone => overlaps(state.player, zone)));
 }
 
-export function tick(state, movement, jump, dt) {
+export function tick(state, movement, jump, dt, directStarHoming = false) {
   state.mineCues.length = 0;
   if (state.finished || state.choices) return null;
   const { player, room } = state;
@@ -594,8 +594,18 @@ export function tick(state, movement, jump, dt) {
     const dy = player.y + player.h / 2 - star.y - star.h / 2;
     const distance = Math.hypot(dx, dy);
     const fraction = Math.min(1, star.seekSpeed * dt / (distance || 1));
-    star.x += dx * fraction;
-    star.y += dy * fraction;
+    if (directStarHoming) {
+      star.x += dx * fraction;
+      star.y += dy * fraction;
+    } else {
+      // The star carries momentum through a pass and cannot climb after an airborne player.
+      const targetSpeed = dx * fraction / dt;
+      const reaction = Math.min(1, dt / 0.13);
+      star.vx = (star.vx ?? targetSpeed) * (1 - reaction) + targetSpeed * reaction;
+      star.x = Math.max(0, Math.min(state.width - star.w, star.x + star.vx * dt));
+      const climb = Math.min(28, star.seekSpeed * 0.28) * dt;
+      star.y += Math.max(player.grounded ? -climb : 0, Math.min(climb, dy * fraction));
+    }
   }
   const hitByMine = stepMines(state);
   if (state.finishDestroyed) return 'finishDestroyed';

@@ -2,7 +2,7 @@ import { choose, resetSize, resize, start, tick } from './physics.mjs';
 
 export const replayStep = 1 / 120;
 export const replayActions = { widthDown: 6, widthUp: 7, heightDown: 8, heightUp: 9, reset: 10, top: 11, below: 12, nextRoom: 13 };
-const version = 1;
+const version = 2;
 const eventLimit = 36000;
 const codes = '0123456789abcd';
 
@@ -26,7 +26,7 @@ export function makeReplay(events, milliseconds) {
 }
 
 export function validReplay(replay) {
-  return Boolean(replay?.version === version && Number.isSafeInteger(replay.duration) && Array.isArray(replay.events) &&
+  return Boolean((replay?.version === 1 || replay?.version === version) && Number.isSafeInteger(replay.duration) && Array.isArray(replay.events) &&
     replay.events.length > 0 && replay.events.length <= eventLimit && replay.events.every((event, index, events) =>
       Array.isArray(event) && Number.isSafeInteger(event[0]) && event[0] >= 0 && event[0] <= replay.duration &&
       (!index || event[0] > events[index - 1][0]) &&
@@ -44,7 +44,7 @@ export function advanceReplay(replay, milliseconds, onTick = () => {}) {
       const code = codes.indexOf(char);
       const { state } = replay;
       if (code < 6) {
-        const outcome = tick(state, code % 3 - 1, code >= 3, replayStep);
+        const outcome = tick(state, code % 3 - 1, code >= 3, replayStep, replay.tape.version === 1);
         onTick(state, outcome);
       } else if (code <= replayActions.heightUp) {
         resize(state, code >= replayActions.heightDown ? 'height' : 'width', code % 2 ? 1 : -1);
