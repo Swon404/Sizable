@@ -37,6 +37,7 @@ button:disabled { opacity: .45; cursor: default; }
   max-width: calc(100% - 24px); padding: 8px; background: var(--panel); border: 1px solid var(--edge); border-radius: 10px;
 }
 .build-notice span { padding: 0 4px; }
+#settings .build-notice:not([hidden]) { position: static; transform: none; width: 100%; max-width: 100%; }
 .stage { position: relative; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; }
 canvas { display: block; width: 100%; height: auto; touch-action: none; }
 .controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 0 0; }

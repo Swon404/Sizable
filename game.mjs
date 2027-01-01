@@ -39,6 +39,7 @@ const runMenu = element('#run-menu');
 const runSetup = element('#run-setup');
 const runMode = element('#run-mode');
 const runRange = element('#run-range');
+const playlistSource = element('#playlist-source');
 const runFirst = element('#run-first');
 const runLast = element('#run-last');
 const runSplits = element('#run-splits');
@@ -712,7 +713,7 @@ try {
 } catch { /* Start with an empty playlist. */ }
 
 function renderPlaylist() {
-  const source = element('#playlist-source');
+  const source = playlistSource;
   const previous = source.value;
   source.replaceChildren(...rooms.map((_, index) => new Option(levelTitle(index), 'level:' + index)),
     ...draftEntries.map(entry => new Option('Custom · ' + entry.label, entry.key)),
@@ -748,14 +749,14 @@ function savePlaylist() {
 }
 
 element('#playlist-add').addEventListener('click', () => {
-  if (playlist.length < 100) playlist.push(element('#playlist-source').value);
+  if (playlist.length < 100 && playlistEntry(playlistSource.value)) playlist.push(playlistSource.value);
   savePlaylist();
 });
 
 function runSelection() {
   const customOrder = runRange.value === 'playlist';
-  const entries = customOrder ? playlist.map(playlistEntry) : null;
-  const [first, last] = customOrder ? [0, playlist.length - 1]
+  const entries = customOrder ? (playlist.length ? playlist : [playlistSource.value]).map(playlistEntry) : null;
+  const [first, last] = entries ? [0, entries.length - 1]
     : runRange.value === 'custom' ? [runFirst.value, runLast.value] : runRange.value.split(':');
   const mode = runMode.value;
   const input = runLifeLimit.value === '' ? (mode === 'lives' ? startingLives : 0) : runLifeLimit.valueAsNumber;
@@ -788,14 +789,16 @@ function updateRunSetup() {
   element('#run-rules').textContent = rules + clockRule + ' ' + hitboxNames[hitboxes] + ' hitboxes.' + timeRule;
   const invalid = (!runLifeLimit.disabled && !runLifeLimit.checkValidity()) ||
     !runDeadline.checkValidity() || !runDeadlineSeconds.checkValidity() || selection.deadline > 1440 * 6000;
-  element('#run-start').disabled = first > last || invalid;
+  const start = element('#run-start');
+  start.textContent = entries && !playlist.length ? 'Start selected level' : 'Start run';
+  start.disabled = first > last || invalid;
   const bestSplits = element('#run-best-splits');
   bestSplits.hidden = true;
   bestSplits.open = false;
   if (first > last || entries?.some(entry => !entry)) {
     element('#run-start').disabled = true;
     element('#run-record').textContent = !entries ? 'Choose an end level at or after the start.'
-      : !entries.length ? 'Choose a level and tap Add to run, or choose a range under Levels.'
+      : !playlist.length ? 'Choose a playable level to start.'
         : 'Remove unavailable levels from the playlist to start.';
     element('#run-latest').textContent = '';
     return;
@@ -836,7 +839,7 @@ for (const index of rooms.keys()) {
   runLast.add(new Option(String(index + 1), index));
 }
 runLast.value = rooms.length - 1;
-for (const field of [runMode, runRange, runFirst, runLast, runClockMode, runLifeLimit, runDeadline, runDeadlineSeconds]) field.addEventListener('change', updateRunSetup);
+for (const field of [runMode, runRange, runFirst, runLast, runClockMode, runLifeLimit, runDeadline, runDeadlineSeconds, playlistSource]) field.addEventListener('change', updateRunSetup);
 
 function withHitboxes(room, choice = globalHitboxes) {
   return { ...room, effectiveHitboxes: choice };

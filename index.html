@@ -97,7 +97,7 @@
           </div>
           <div id="run-playlist" hidden>
             <label>Add level <select id="playlist-source"></select></label>
-            <button id="playlist-add" type="button">Add to run</button>
+            <button id="playlist-add" type="button">Add to playlist</button>
             <ol id="playlist-order"></ol>
           </div>
           <label>Clock <select id="run-clock-mode"><option value="igt">In-game (IGT)</option><option value="rta">Real time (RTA)</option><option value="both">Both (rank by RTA)</option></select></label>
@@ -166,6 +166,12 @@
       const current = document.querySelector('meta[name="sizable-build"]').content;
       const updates = document.querySelector('#update-notice');
       const startup = document.querySelector('#startup-notice');
+      const settings = document.querySelector('#settings');
+      const settingsTitle = document.querySelector('#settings-title');
+      new MutationObserver(() => {
+        if (settings.open) settingsTitle.after(updates);
+        else startup.before(updates);
+      }).observe(settings, { attributes: true, attributeFilter: ['open'] });
       let available = '';
       let dismissed = '';
       let lastCheck = 0;
