@@ -331,6 +331,7 @@ export function createEditor(root, play, close) {
       const title = item.type === 'mine' && key === 'delay' ? 'Fuse seconds' : label;
       panel.append(inspectorInput(title, item[key], value => { item[key] = value; }, { type: 'number', min: 0.05, max: 120, step: 'any' }));
     }
+    if (item.type === 'homingStar') panel.append(inspectorInput('Chase speed', item.seekSpeed, value => { item.seekSpeed = value; }, { type: 'number', min: 20, max: 400 }));
     if (item.type === 'mine') {
       const label = document.createElement('label');
       label.textContent = 'Blast area';

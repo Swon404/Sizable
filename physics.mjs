@@ -16,19 +16,20 @@ export function overlaps(a, b) {
 }
 
 export function start(index, section = 0, level = rooms[index]) {
-  const room = level.sections?.[section] ?? level;
+  const room = { ...(level.sections?.[section] ?? level) };
   return {
     index, section, level, room, hitboxes: level.effectiveHitboxes ?? level.hitboxes ?? 'legacy',
     stone: room.stone,
     mines: (room.mines || []).map(mine => ({ ...mine, fuseEnds: null, nextBeep: 0, explodedAt: null })),
     mineCues: [],
-    finishBlocked: false,
+    finishBlocked: false, finishDestroyed: false,
     keys: (room.keys || []).map(key => ({ ...key, collected: false })),
     pickups: (room.pickups || []).map(pickup => ({ ...pickup, collected: false })),
     gravityDir: 1, gravityContact: null,
     mirrored: false, mirrorHold: 0, lastMovement: 0,
     horizontalSpeed: 0, sliding: false,
     brokenPanels: new Set(), rocketFlight: false,
+    homingStars: (room.homingStars || []).map(star => ({ ...star })),
     fireballs: (room.fireballs || []).map(startMotion), portalLocked: false, rocket: false,
     boost: { speed: 0, jump: 0 }, width: room.width ?? roomWidth, opened: false, finished: false, through: null, choices: null,
     lockInput: [], lockFeedback: '',
@@ -135,15 +136,15 @@ export function gravityZones(room) {
 }
 
 export function onSpecial(state) {
-  const { player, room: { special } } = state;
+  const { player, room: { special, button } } = state;
   const center = player.x + player.w / 2;
-  return !!special && player.w <= special.w + epsilon && Math.abs(player.y + player.h - special.y) < 1 &&
+  return !!(special && button) && player.w <= special.w + epsilon && Math.abs(player.y + player.h - special.y) < 1 &&
     center >= special.x && center <= special.x + special.w;
 }
 
 function alignedBelow(state) {
-  const { player, room: { special } } = state;
-  return !!special && player.y >= special.y + special.h - epsilon &&
+  const { player, room: { special, button } } = state;
+  return !!(special && button) && player.y >= special.y + special.h - epsilon &&
     player.x >= special.x - epsilon && player.x + player.w <= special.x + special.w + epsilon;
 }
 
@@ -231,8 +232,8 @@ export function resetSize(state) {
 
 function updateFloorButton(state) {
   const { room, player } = state;
-  if (!room.special && room.buttonSide !== 'floor') return;
   const { button } = room;
+  if (!button || (!room.special && room.buttonSide !== 'floor')) return;
   if (!room.special) {
     const pressed = player.x < button.x + button.w && player.x + player.w > button.x &&
       Math.abs(player.y + player.h - (button.y + button.h)) < 0.1;
@@ -295,7 +296,7 @@ function usePortal(state) {
   state.flash = 0.16;
 }
 
-function touchesFireball(player, ball) {
+function touchesCircle(player, ball) {
   const radius = ball.w / 2;
   const x = ball.x + radius;
   const y = ball.y + radius;
@@ -391,10 +392,42 @@ function cutStone(block, blast) {
   ].filter(part => part.w > epsilon && part.h > epsilon);
 }
 
+function destroyBlastObjects(state, mine, blast) {
+  const { room } = state;
+  const hit = object => object && Number.isFinite(object.w) && Number.isFinite(object.h) && overlaps(object, blast);
+  state.stone = state.stone.flatMap(block => cutStone(block, blast));
+  state.finishDestroyed ||= hit(room.flag);
+  for (const [key, value] of Object.entries(room)) {
+    if (key === 'stone' || key === 'flag') continue;
+    if (Array.isArray(value)) room[key] = value.filter(object => !hit(object));
+    else if (hit(value)) delete room[key];
+  }
+  for (const key of ['keys', 'pickups', 'platforms', 'fireballs', 'homingStars']) {
+    state[key] = state[key].filter(object => !hit(object));
+  }
+  if (hit(state.movable)) state.movable = null;
+  for (const neighbor of state.mines) {
+    if (neighbor !== mine && neighbor.explodedAt === null && hit(neighbor)) neighbor.destroyed = true;
+  }
+  if (!room.special || !room.button) {
+    state.through = null;
+    state.choices = null;
+  }
+  if (!room.plate) state.platePressed = false;
+  if (!room.timed) state.pressing = false;
+  if (room.circuit) {
+    const switches = room.circuit.switches.filter(item => !hit(item));
+    const symbols = new Set(switches.map(item => item.symbol));
+    const clues = (room.circuit.clues || []).filter(clue => !hit({ x: clue.x - 29, y: clue.y ?? 346, w: 58, h: 27 }));
+    room.circuit = { switches, order: room.circuit.order.filter(symbol => symbols.has(symbol)), clues };
+    state.lockInput = state.lockInput.filter(symbol => symbols.has(symbol));
+  }
+}
+
 function stepMines(state) {
   let hit = false;
   for (const mine of state.mines) {
-    if (mine.explodedAt !== null) continue;
+    if (mine.destroyed || mine.explodedAt !== null) continue;
     if (mine.fuseEnds === null && overlaps(state.player, mine)) {
       mine.fuseEnds = state.elapsed + mine.delay;
       mine.nextBeep = state.elapsed;
@@ -404,7 +437,7 @@ function stepMines(state) {
     if (remaining <= epsilon) {
       mine.explodedAt = state.elapsed;
       const blast = mineBlast(mine);
-      state.stone = state.stone.flatMap(block => cutStone(block, blast));
+      destroyBlastObjects(state, mine, blast);
       state.mineCues.push('mineBlast');
       hit = overlaps(state.player, blast) || hit;
     } else if (state.elapsed >= mine.nextBeep) {
@@ -556,11 +589,21 @@ export function tick(state, movement, jump, dt) {
   usePortal(state);
   updateFloorButton(state);
   stepTriggers(state, dt);
-  if (stepMines(state)) return 'hazard';
+  for (const star of state.homingStars) {
+    const dx = player.x + player.w / 2 - star.x - star.w / 2;
+    const dy = player.y + player.h / 2 - star.y - star.h / 2;
+    const distance = Math.hypot(dx, dy);
+    const fraction = Math.min(1, star.seekSpeed * dt / (distance || 1));
+    star.x += dx * fraction;
+    star.y += dy * fraction;
+  }
+  const hitByMine = stepMines(state);
+  if (state.finishDestroyed) return 'finishDestroyed';
+  if (hitByMine) return 'hazard';
   const hitHazard = (type, box) => overlaps(player, box) &&
     (state.hitboxes === 'legacy' || touchesHazard(type, box, player));
   if (room.lava?.some(lava => overlaps(player, lava)) ||
-      state.fireballs.some(ball => state.hitboxes === 'legacy' ? overlaps(player, ball) : touchesFireball(player, ball)) ||
+      [...state.fireballs, ...state.homingStars].some(ball => state.hitboxes === 'legacy' ? overlaps(player, ball) : touchesCircle(player, ball)) ||
       room.spikes?.some(spike => hitHazard('spikes', spike)) ||
       room.quadSpikes?.some(spike => hitHazard('quadSpikes', spike)) ||
       room.ceilingSpikes?.some(spike => hitHazard('ceilingSpikes', spike)) ||

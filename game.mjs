@@ -1274,7 +1274,7 @@ function drawHitboxOverlay(room) {
   for (const spikes of room.quadSpikes || []) drawHazardBounds(ctx, 'quadSpikes', spikes, mode);
   for (const spikes of room.ceilingSpikes || []) drawHazardBounds(ctx, 'ceilingSpikes', spikes, mode);
   if (room.burner && (burnerActive(state) || mode === 'compare')) drawHazardBounds(ctx, 'burner', room.burner, mode);
-  for (const ball of state.fireballs) {
+  for (const ball of [...state.fireballs, ...state.homingStars]) {
     ctx.strokeStyle = '#ff82b3';
     ctx.setLineDash([4, 3]);
     if (mode !== 'forgiving') ctx.strokeRect(ball.x, ball.y, ball.w, ball.h);
@@ -1457,6 +1457,7 @@ function drawZoneArrows(zone, mirror) {
 }
 
 function drawMine(mine) {
+  if (mine.destroyed) return;
   const { x, y, w, h } = mine;
   if (mine.explodedAt !== null) {
     const age = state.elapsed - mine.explodedAt;
@@ -1652,6 +1653,25 @@ function drawRoomObjects(room) {
     ctx.fill();
     ctx.restore();
   }
+  for (const star of state.homingStars) {
+    const radius = star.w / 2;
+    ctx.save();
+    ctx.translate(star.x + radius, star.y + radius);
+    ctx.rotate(state.elapsed * 2.4);
+    ctx.beginPath();
+    for (let point = 0; point < 10; point++) {
+      const angle = point * Math.PI / 5 - Math.PI / 2;
+      const length = radius * (point % 2 ? 0.46 : 1);
+      if (point === 0) ctx.moveTo(Math.cos(angle) * length, Math.sin(angle) * length);
+      else ctx.lineTo(Math.cos(angle) * length, Math.sin(angle) * length);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#ffe38a';
+    ctx.shadowColor = '#f89d4b';
+    ctx.shadowBlur = 8;
+    ctx.fill();
+    ctx.restore();
+  }
   for (const spike of room.spikes || []) drawSpikes(spike);
   for (const spike of room.quadSpikes || []) {
     ctx.fillStyle = palette.red;
@@ -1826,6 +1846,45 @@ function drawCelebration(now) {
   ctx.restore();
 }
 
+function drawFinishFlag(flag) {
+  const { x, y, h } = flag;
+  const finishLocked = finishKeyNeeded(state);
+  ctx.save();
+  if (y === cell) {
+    ctx.translate(0, 2 * y + h);
+    ctx.scale(1, -1);
+  }
+  drawBox({ x, y, w: 4, h }, palette.edge, palette.playerEdge);
+  ctx.beginPath();
+  ctx.moveTo(x + 4, y + 1);
+  ctx.lineTo(x + 31, y + 8);
+  ctx.lineTo(x + 4, y + 19);
+  ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = finishLocked ? palette.edge : palette.flag;
+  ctx.fillRect(x + 4, y, 27, 19);
+  ctx.fillStyle = palette.shade;
+  ctx.globalAlpha = 0.45;
+  for (let column = 0; column < 5; column++) {
+    for (let row = column % 2; row < 4; row += 2) {
+      ctx.fillRect(x + 4 + column * 6, y + row * 5, 6, 5);
+    }
+  }
+  ctx.restore();
+  if (finishLocked) {
+    const cx = x + 22;
+    const cy = y + h / 2;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy - 3, 4, Math.PI, 0);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#a5ffda';
+    ctx.stroke();
+    drawBox({ x: cx - 6, y: cy - 3, w: 12, h: 9 }, '#195541', '#a5ffda');
+    ctx.restore();
+  }
+}
+
 function draw(now) {
   const { room, player, width } = state;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1847,7 +1906,7 @@ function draw(now) {
   ctx.globalAlpha = 1;
   drawRoomObjects(room);
   if (room.special) drawSpecial(room.special);
-  if (room.special && room.gate) {
+  if (room.special && room.button && room.gate) {
     ctx.strokeStyle = palette.red;
     ctx.lineWidth = 2;
     ctx.globalAlpha = 0.55;
@@ -1858,7 +1917,7 @@ function draw(now) {
     ctx.stroke();
     ctx.globalAlpha = 1;
   }
-  if (room.buttonSide === 'floor' && !room.special) {
+  if (room.button && room.buttonSide === 'floor' && !room.special) {
     drawFloorSwitch(room.button, palette.red, state.opened);
   } else if (room.button) {
     const { x, y, w, h } = room.button;
@@ -1917,42 +1976,7 @@ function draw(now) {
     ctx.textAlign = 'center';
     ctx.fillText('»', gate.x + gate.w / 2, gate.y + gate.h - 7);
   }
-  const { x, y, h } = room.flag;
-  const finishLocked = finishKeyNeeded(state);
-  ctx.save();
-  if (y === cell) {
-    ctx.translate(0, 2 * y + h);
-    ctx.scale(1, -1);
-  }
-  drawBox({ x, y, w: 4, h }, palette.edge, palette.playerEdge);
-  ctx.beginPath();
-  ctx.moveTo(x + 4, y + 1);
-  ctx.lineTo(x + 31, y + 8);
-  ctx.lineTo(x + 4, y + 19);
-  ctx.closePath();
-  ctx.clip();
-  ctx.fillStyle = finishLocked ? palette.edge : palette.flag;
-  ctx.fillRect(x + 4, y, 27, 19);
-  ctx.fillStyle = palette.shade;
-  ctx.globalAlpha = 0.45;
-  for (let column = 0; column < 5; column++) {
-    for (let row = column % 2; row < 4; row += 2) {
-      ctx.fillRect(x + 4 + column * 6, y + row * 5, 6, 5);
-    }
-  }
-  ctx.restore();
-  if (finishLocked) {
-    const cx = x + 22;
-    const cy = y + h / 2;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy - 3, 4, Math.PI, 0);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#a5ffda';
-    ctx.stroke();
-    drawBox({ x: cx - 6, y: cy - 3, w: 12, h: 9 }, '#195541', '#a5ffda');
-    ctx.restore();
-  }
+  if (!state.finishDestroyed) drawFinishFlag(room.flag);
   if (state.choices?.[preview]) drawGhost(state.choices[preview]);
   drawRaceGhost(now);
   drawBox(player, palette.player, state.rocket ? palette.special : palette.playerEdge, palette.glow);
@@ -2028,11 +2052,11 @@ function frame(now) {
       report(state.lockFeedback);
       state.lockFeedback = '';
     }
-    if (outcome === 'fall' || outcome === 'hazard') {
+    if (outcome === 'fall' || outcome === 'hazard' || outcome === 'finishDestroyed') {
       playCue('death');
       retryAttempt(now);
-      if (outcome === 'hazard') hazardFlash = 0.28;
-      if (!state.finished) report('Try again.');
+      if (outcome !== 'fall') hazardFlash = 0.28;
+      if (!state.finished) report(outcome === 'finishDestroyed' ? 'The finish was destroyed. Try again.' : 'Try again.');
     }
     if (outcome === 'finish') {
       const { sections, sectionLabel = 'Room' } = state.level;

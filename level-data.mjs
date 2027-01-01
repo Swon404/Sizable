@@ -19,6 +19,7 @@ export const objects = {
   spikes: { label: 'Spikes', group: 'Hazards', color: '#ff4267', size: [2, 1], marker: '▲' },
   mine: { label: 'Land mine', group: 'Hazards', color: '#ff9f63', size: [1, 1], marker: '*', fixed: true, delay: 0.95, reach: 0 },
   lava: { label: 'Lava', group: 'Hazards', color: '#ff733e', size: [4, 1], marker: '~' },
+  homingStar: { label: 'Homing star', group: 'Hazards', color: '#ffcf77', size: [1, 1], marker: '*', fixed: true, seekSpeed: 110 },
   fireball: { label: 'Fireball', group: 'Hazards', color: '#ff974e', size: [1, 1], marker: '*', fixed: true, travelX: 4, travelY: 0, period: 3 },
   oneWay: { label: 'One-way platform', group: 'Terrain', color: '#9bf0d1', size: [3, 1], marker: '↑', singleRow: true },
   phasePlatform: { label: 'Phase platform', group: 'Terrain', color: '#76efbc', size: [4, 1], marker: '◌', singleRow: true, solidFor: 1.4, awayFor: 1, offset: 0 },
@@ -62,7 +63,7 @@ export const objects = {
 export function makeObject(type, x, y, w = objects[type].size[0], h = objects[type].size[1]) {
   const spec = objects[type];
   const result = { type, x, y, w, h };
-  for (const field of ['delay', 'recovery', 'duration', 'text', 'travelX', 'travelY', 'period', 'pair', 'impulse', 'velocity', 'axis', 'sizeCells', 'lift', 'solidFor', 'awayFor', 'offset', 'channel', 'reach']) {
+  for (const field of ['delay', 'recovery', 'duration', 'text', 'travelX', 'travelY', 'period', 'pair', 'impulse', 'velocity', 'axis', 'sizeCells', 'lift', 'solidFor', 'awayFor', 'offset', 'channel', 'reach', 'seekSpeed']) {
     if (spec[field] !== undefined) result[field] = spec[field];
   }
   return result;
@@ -108,6 +109,10 @@ export function readLevel(value) {
           if (spec[field] === undefined) continue;
           requireValid(seconds(item[field], 0.05, 120), label + ' has an invalid timer.');
           result[field] = item[field];
+        }
+        if (item.type === 'homingStar') {
+          requireValid(inRange(item.seekSpeed, 20, 400), label + ' has an invalid homing speed.');
+          result.seekSpeed = item.seekSpeed;
         }
         if (item.type === 'mine') {
           requireValid(inRange(item.reach, 0, 8), label + ' has an invalid blast size.');
@@ -183,6 +188,7 @@ function playableRoom(room) {
   const motion = item => ({ ...rect(item), travelX: item.travelX * cell, travelY: item.travelY * cell, period: item.period });
   const roomData = { name: room.name, width: room.columns * cell, instruction: room.hint,
     spawn: { x: (spawn.x + spawn.w / 2) * cell, y: (spawn.y + spawn.h) * cell }, flag: rect(flag),
+    homingStars: of('homingStar').map(item => ({ ...rect(item), seekSpeed: item.seekSpeed })),
     mines: of('mine').map(item => ({ ...rect(item), delay: item.delay, reach: item.reach })),
     stone: of('stone').map(rect), spikes: of('spikes').map(rect), lava: of('lava').map(rect),
     fireballs: fireballs.map(motion), portals: portals.map(item => ({ ...rect(item), pair: item.pair })),
