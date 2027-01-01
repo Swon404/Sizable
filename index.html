@@ -61,6 +61,19 @@
         <button class="jump" id="jump" type="button" aria-label="Jump" title="Jump"><span class="control-icon leap" aria-hidden="true"></span><span class="jump-label">Jump</span></button>
       </div>
     </div>
+    <section id="playtest-tools" aria-label="Playtest tools" hidden>
+      <div class="playtest-actions">
+        <button id="playtest-pause" type="button" title="Pause or resume (P)">Pause</button>
+        <button id="playtest-step" type="button" title="Advance one physics frame (.)">Advance frame</button>
+        <label>Speed <select id="playtest-speed"><option value="1">Full</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select></label>
+        <label>Hitboxes <select id="playtest-hitboxes"><option value="off">Off</option><option value="active">Active</option><option value="compare">Compare</option></select></label>
+      </div>
+      <div id="playtest-step-controls" class="playtest-actions" hidden>
+        <label>Step direction <select id="playtest-direction"><option value="0">Held controls</option><option value="-1">Left</option><option value="1">Right</option></select></label>
+        <button id="playtest-jump" type="button" aria-pressed="false">Jump next frame</button>
+      </div>
+      <output id="playtest-readout" title="The physics advances in 120 steps per second."></output>
+    </section>
     <div id="replay-view" hidden><output id="replay-clock"></output><button id="replay-close" type="button">Back to game</button></div>
     <p class="keyboard">Keyboard: A / D move · Space jumps · ← / → change width · ↓ / ↑ change height · R resets size</p>
     <p id="status" role="status"></p>

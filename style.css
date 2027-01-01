@@ -281,6 +281,12 @@ main[hidden], #level-editor[hidden] { display: none; }
 #challenge-hud { color: var(--accent); font-variant-numeric: tabular-nums; }
 #replay-options:not([hidden]) { display: grid; gap: 6px; }
 #replay-availability { margin: 6px 0; color: var(--muted); font-size: 13px; }
+#playtest-tools:not([hidden]) { display: grid; gap: 4px; padding: 6px 0; }
+.playtest-actions:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.playtest-actions label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+.playtest-actions :is(button, select) { min-height: 32px; padding: 3px 7px; font-size: 12px; }
+.playtest-actions button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+#playtest-readout { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 #replay-view:not([hidden]) { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 5px; }
 #replay-clock { color: var(--accent); font-variant-numeric: tabular-nums; }
 [data-replay] .controls, [data-replay] .keyboard { display: none; }

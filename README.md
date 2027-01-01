@@ -24,6 +24,8 @@ Shooting stars can chase through openings one grid cell wide.
 
 **Custom levels** next to the campaign picker lists your drafts and public releases. Public levels can be played, downloaded as JSON, or copied into a local remix. The inspector configures gate timing, platform delays, switch sequence positions, clues, and timed boosts, speed gates, moving platforms, lava, fireballs, paired portals, single-use rockets, and spring pads. Set travel and cycle time in the inspector. Give both ends of a portal the same pair number. A room can use one red/blue route state, with separate cargo and timed exit gates. **Test room** tries the selected room. **Playtest level** runs all rooms in order. **Back to editor** returns to the draft. Drafts save in this browser, and **Export JSON** and **Import JSON** move a copy between browsers.
 
+During **Test room** or **Playtest level**, the playtest panel offers pause, slow motion, and hitboxes. Press **P** to pause or resume and **.** to advance one physics frame. While paused, you can set a direction and queue a jump for the next step. Paused, stepped, or slow-motion clears are assisted and do not save a regular record.
+
 ## Edit the built-in campaign
 
 Open **Settings → Campaign Dev Mode** on desktop or phone, then pick a built-in level. Edits stay in this browser. **Test room** and **Playtest level** use the draft and save their own times. **Discard level edits** restores the published layout for that slot.

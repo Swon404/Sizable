@@ -60,6 +60,15 @@ let globalHitboxes = 'legacy';
 try { if (localStorage.getItem(hitboxPreference) === 'forgiving') globalHitboxes = 'forgiving'; }
 catch { /* Keep the original hitboxes when storage is unavailable. */ }
 const hitboxOverlay = element('#hitbox-overlay');
+const playtestPanel = element('#playtest-tools');
+const playtestStepControls = element('#playtest-step-controls');
+const playtestPause = element('#playtest-pause');
+const playtestStep = element('#playtest-step');
+const playtestSpeed = element('#playtest-speed');
+const playtestHitboxes = element('#playtest-hitboxes');
+const playtestDirection = element('#playtest-direction');
+const playtestJump = element('#playtest-jump');
+const playtestReadout = element('#playtest-readout');
 let backgroundStartedAt = null;
 const runExit = element('#run-exit');
 let challenge = null;
@@ -95,6 +104,7 @@ const palettes = {
 };
 
 let state = start(0);
+let playtest = null;
 let palette = palettes.neon;
 let jump = false;
 let preview = '';
@@ -170,7 +180,7 @@ function readGhost() {
 }
 
 function captureGhost(now, final = false) {
-  if (attemptStarted === null || !recording) return;
+  if (attemptStarted === null || !recording || playtest?.assisted) return;
   const elapsed = Math.max(0, Math.round(now - attemptStarted));
   const previous = recording.at(-1);
   if (previous && !final && elapsed - previous[0] < ghostSampleInterval) return;
@@ -183,14 +193,16 @@ function captureGhost(now, final = false) {
 }
 
 function activeAttemptMilliseconds(now) {
+  if (playtest?.assisted) return playtest.frames * replayStep * 1000;
   return attemptStarted === null ? 0 : Math.max(0, (settingsOpenedAt ?? backgroundStartedAt ?? now) - attemptStarted);
 }
 
 function captureReplayAction(action, now = performance.now()) {
-  if (attemptStarted !== null) replayEvents = recordReplayEvent(replayEvents, activeAttemptMilliseconds(now), action);
+  if (attemptStarted !== null && !playtest?.assisted) replayEvents = recordReplayEvent(replayEvents, activeAttemptMilliseconds(now), action);
 }
 
 function saveLastReplay(now) {
+  if (playtest?.assisted) return null;
   const tape = makeReplay(replayEvents, activeAttemptMilliseconds(now));
   if (tape) lastReplays.set(ghostKey(), { tape, label: 'Last attempt replay' });
   else if (attemptStarted !== null) lastReplays.delete(ghostKey());
@@ -382,6 +394,12 @@ function closeSettings() {
 function load(index, ghost = null, definition = rooms[index]) {
   closeSettings();
   state = start(index, 0, withHitboxes(definition, challenge?.hitboxes));
+  if (playtest) {
+    playtest.frames = 0;
+    playtest.assisted = playtest.paused || playtest.speed !== 1;
+    playtestDirection.value = '0';
+    accumulator = 0;
+  }
   attemptStarted = null;
   recording = [];
   replayEvents = [];
@@ -411,6 +429,7 @@ function preparePlayView() {
   fitRoomView();
   syncChoices();
   clearHeldControls();
+  syncPlaytestTools();
   report('');
 }
 
@@ -477,7 +496,7 @@ function beginResize(id, axis, amount) {
     return;
   }
   beginAttempt();
-  resizeHolds.set(id, { axis, amount, next: performance.now() + resizeHoldDelay, repeated: false });
+  resizeHolds.set(id, { axis, amount, next: controlTime() + resizeHoldDelay, repeated: false });
 }
 
 function endResize(id, allowTap = false) {
@@ -512,6 +531,7 @@ async function openEditor(remix = null, slot = null) {
       const { createEditor } = await import('./editor.mjs');
       editor ??= createEditor(element('#level-editor'), (definition, onClear) => {
         onPlaytestClear = onClear;
+        playtest = { paused: false, speed: 1, overlay: hitboxOverlay.value, frames: 0, assisted: false };
         showGame();
         load(campaignRun.state.index, null, definition);
       }, () => {
@@ -536,6 +556,7 @@ function rememberCampaign() {
 
 function resumeCampaign() {
   onPlaytestClear = null;
+  playtest = null;
   fromCustomLibrary = false;
   showGame();
   if (campaignRun) {
@@ -583,6 +604,7 @@ function playLibraryLevel(definition) {
   closeCustomLibrary();
   if (!state.level.customKey) rememberCampaign();
   onPlaytestClear = null;
+  playtest = null;
   fromCustomLibrary = true;
   load(campaignRun.state.index, null, definition);
 }
@@ -947,6 +969,7 @@ function showFinishPanel() {
   complete.hidden = false;
   header.inert = true;
   gameLayout.inert = true;
+  syncPlaytestTools();
   element('#next').focus({ preventScroll: true });
 }
 
@@ -1068,6 +1091,7 @@ function openReplayView(replay, opener) {
   gameLayout.inert = true;
   playSurface.setAttribute('data-replay', '');
   replayView.hidden = false;
+  syncPlaytestTools();
   replayClose.focus({ preventScroll: true });
 }
 
@@ -1079,6 +1103,7 @@ function closeReplayView() {
   playSurface.removeAttribute('data-replay');
   replayView.hidden = true;
   complete.hidden = completeHidden;
+  syncPlaytestTools();
   header.inert = headerInert;
   gameLayout.inert = gameInert;
   fitRoomView();
@@ -1127,6 +1152,8 @@ forgivingHitboxes.addEventListener('change', () => {
 });
 hitboxOverlay.addEventListener('change', () => {
   try { localStorage.setItem('sizable-hitbox-overlay', hitboxOverlay.value); } catch { /* Keep the view for this session. */ }
+  if (playtest) playtest.overlay = hitboxOverlay.value;
+  syncPlaytestTools();
   drawHitboxSample();
 });
 element('#resume').addEventListener('click', closeSettings);
@@ -1219,12 +1246,20 @@ window.addEventListener('keydown', event => {
     if (code === 'Escape') closeReplayView();
     return;
   }
+  if (code === 'Space' && playtest && event.target.closest('#playtest-tools button')) return;
   if (code === 'Space' && !(event.target instanceof HTMLInputElement)) {
     event.preventDefault();
     if (!event.repeat && requestJump()) keys.add(code);
     return;
   }
   if (settings.open || customLibrary.open) return;
+  if (playtest && ['KeyP', 'Period'].includes(code) && !event.target.closest('input, textarea')) {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (code === 'KeyP') togglePlaytestPause();
+    else advancePlaytestFrame();
+    return;
+  }
   if (!levelList.hidden) {
     if (['ArrowUp', 'ArrowDown', 'Escape'].includes(code)) {
       event.preventDefault();
@@ -1254,7 +1289,7 @@ window.addEventListener('keydown', event => {
 });
 window.addEventListener('keyup', event => {
   if (playSurface.hidden) return;
-  if (event.code === 'Space' && event.target instanceof HTMLButtonElement) event.preventDefault();
+  if (event.code === 'Space' && event.target instanceof HTMLButtonElement && !playtestPanel.contains(event.target)) event.preventDefault();
   keys.delete(event.code);
   endResize(event.code, true);
 });
@@ -1411,16 +1446,27 @@ function drawHitboxSample() {
 }
 
 function drawHitboxOverlay(room) {
-  if (hitboxOverlay.value === 'off') return;
+  const overlay = playtest?.overlay ?? hitboxOverlay.value;
+  if (overlay === 'off') return;
   ctx.save();
   ctx.strokeStyle = '#87e5ff';
   ctx.lineWidth = 1.2;
   const triggers = [room.flag, room.plate, room.timed, room.button, ...(room.portals || []), ...(room.oneWays || []), ...(room.lava || []), ...state.pickups.filter(item => !item.collected),
     ...gravityZones(room)];
+  const mines = playtest ? state.mines.filter(mine => !mine.destroyed && mine.explodedAt === null) : [];
+  if (playtest) triggers.push(...state.keys.filter(key => !key.collected), ...mines,
+    ...(room.gravityPads ?? []), ...(room.updrafts ?? []), ...(room.mirrors ?? []), ...(room.honey ?? []));
   for (const box of [state.player, ...collisionBoxes(state), ...triggers]) {
     if (box) ctx.strokeRect(box.x, box.y, box.w, box.h);
   }
-  const mode = hitboxOverlay.value === 'compare' ? 'compare' : state.hitboxes;
+  ctx.strokeStyle = '#ff82b3';
+  ctx.setLineDash([4, 3]);
+  for (const mine of mines) {
+    const blast = mineBlast(mine);
+    ctx.strokeRect(blast.x, blast.y, blast.w, blast.h);
+  }
+  ctx.setLineDash([]);
+  const mode = overlay === 'compare' ? 'compare' : state.hitboxes;
   for (const spikes of room.spikes || []) drawHazardBounds(ctx, 'spikes', spikes, mode);
   for (const spikes of room.quadSpikes || []) drawHazardBounds(ctx, 'quadSpikes', spikes, mode);
   for (const spikes of room.ceilingSpikes || []) drawHazardBounds(ctx, 'ceilingSpikes', spikes, mode);
@@ -1948,10 +1994,14 @@ function drawRoomObjects(room) {
 
 function startCelebration(now) {
   resizeHolds.clear();
-  recordFinish(now);
+  if (playtest?.assisted) {
+    updateRunClock(now);
+    element('#finish-time').textContent = 'Assisted test clear';
+    for (const item of [recordMessage, previousBest, raceResult, raceButton, finishWatchLast, finishWatchBest]) item.hidden = true;
+  } else recordFinish(now);
   const { flag } = state.room;
   const { customKey, name } = state.level;
-  if (customKey) onPlaytestClear?.();
+  if (customKey && !playtest?.assisted) onPlaytestClear?.();
   const finalRoom = !customKey && state.index === rooms.length - 1;
   celebration = {
     start: now,
@@ -2150,9 +2200,119 @@ function draw(now) {
 
 let last = performance.now();
 let accumulator = 0;
+
+function controlTime() {
+  return playtest ? playtest.frames * replayStep * 1000 : performance.now();
+}
+
+function syncPlaytestTools() {
+  playtestPanel.hidden = !playtest || Boolean(playback) || state.finished;
+  if (playtestPanel.hidden) return;
+  const pauseText = playtest.paused ? 'Resume' : 'Pause';
+  if (playtestPause.textContent !== pauseText) playtestPause.textContent = pauseText;
+  playtestStep.disabled = Boolean(state.choices);
+  if (Number(playtestSpeed.value) !== playtest.speed) playtestSpeed.value = String(playtest.speed);
+  if (playtestHitboxes.value !== playtest.overlay) playtestHitboxes.value = playtest.overlay;
+  playtestStepControls.hidden = !playtest.paused;
+  playtestJump.setAttribute('aria-pressed', String(jump));
+  const { x, y } = state.player;
+  const readout = 'Frame ' + playtest.frames + ' / ' + (playtest.frames * replayStep).toFixed(3) +
+    's / X ' + x.toFixed(1) + ', Y ' + y.toFixed(1) + (playtest.assisted ? ' / Assisted' : '');
+  if (playtestReadout.value !== readout) playtestReadout.value = readout;
+}
+
+function setPlaytestPaused(paused) {
+  playtest.paused = paused;
+  if (paused) playtest.assisted = true;
+  accumulator = 0;
+  syncPlaytestTools();
+}
+
+function togglePlaytestPause() {
+  if (playtest && !state.finished) setPlaytestPaused(!playtest.paused);
+}
+
+function advancePlaytestFrame() {
+  if (!playtest || playback || state.finished || state.choices || settings.open || customLibrary.open || document.hidden) return;
+  setPlaytestPaused(true);
+  beginAttempt();
+  const movement = Number(playtestDirection.value) || movementForFrame();
+  simulateFrame(performance.now(), movement);
+  syncPlaytestTools();
+}
+
+playtestPause.addEventListener('click', togglePlaytestPause);
+playtestStep.addEventListener('click', advancePlaytestFrame);
+playtestSpeed.addEventListener('change', () => {
+  playtest.speed = Number(playtestSpeed.value);
+  if (playtest.speed !== 1) playtest.assisted = true;
+  accumulator = 0;
+  syncPlaytestTools();
+});
+playtestHitboxes.addEventListener('change', () => { playtest.overlay = playtestHitboxes.value; });
+playtestJump.addEventListener('click', () => { jump = !jump; syncPlaytestTools(); });
+
+function movementForFrame() {
+  const held = [...pointers.values()];
+  const left = keys.has('KeyA') || held.includes('left');
+  const right = keys.has('KeyD') || held.includes('right');
+  return Number(right) - Number(left);
+}
+
+function simulateFrame(now, movement) {
+  const gateWasOpen = state.opened;
+  const gateTime = state.gateTime;
+  const exitWasOpen = state.exitOpen;
+  const wasPressing = state.pressing;
+  const speedBefore = state.boost.speed;
+  const jumpBefore = state.boost.jump;
+  const rocketBefore = state.rocket;
+  const burnerWasOff = state.elapsed === 0 || !burnerActive(state);
+  const finishWasBlocked = state.finishBlocked;
+  captureReplayAction(movement + 1 + (jump ? 3 : 0), now);
+  if (playtest && !state.choices) playtest.frames++;
+  const outcome = tick(state, movement, jump, replayStep);
+  if (state.mineCues.length) for (const cue of new Set(state.mineCues)) playCue(cue);
+  if (state.finishBlocked && !finishWasBlocked) report('Collect every Finish key first.');
+  if (state.room.burner && burnerWasOff && burnerActive(state)) playCue('burner');
+  if (state.boost.speed > speedBefore) report('Speed boost');
+  if (state.boost.jump > jumpBefore) report('Jump boost');
+  if (state.rocket && !rocketBefore) report('Rocket ready');
+  if (gateWasOpen !== state.opened) playCue(!state.opened && (state.room.timed || state.room.gateDuration || state.room.plate) ? 'close' : 'switch');
+  if (state.room.exitGate && !state.opened && state.pressing && !wasPressing) report('Switch has no power.');
+  if (exitWasOpen !== state.exitOpen) playCue(state.exitOpen ? 'switch' : 'close');
+  if (gateTime > 0.45 && state.gateTime <= 0.45 && state.gateTime > 0) playCue('warning');
+  jump = false;
+  if (state.lockFeedback) {
+    if (gateWasOpen === state.opened) playCue(state.lockInput.length ? 'switch' : 'close');
+    report(state.lockFeedback);
+    state.lockFeedback = '';
+  }
+  if (outcome === 'fall' || outcome === 'hazard' || outcome === 'finishDestroyed') {
+    playCue('death');
+    retryAttempt(now);
+    if (outcome !== 'fall') hazardFlash = 0.28;
+    if (!state.finished) report(outcome === 'finishDestroyed' ? 'The finish was destroyed. Try again.' : 'Try again.');
+  }
+  if (outcome === 'finish') {
+    const { sections, sectionLabel = 'Room' } = state.level;
+    if (sections && state.section + 1 < sections.length) {
+      captureReplayAction(replayActions.nextRoom, now);
+      state = start(state.index, state.section + 1, state.level);
+      clearHeldControls();
+      fitRoomView();
+      updateLevelLabel();
+      captureGhost(now, true);
+      report(sectionLabel + ' cleared. ' + state.room.name + '.');
+    } else {
+      startCelebration(now);
+    }
+  }
+}
+
 function frame(now) {
   const delta = Math.min(0.05, (now - last) / 1000);
-  accumulator += delta;
+  if (!playtest?.paused) accumulator += delta * (playtest?.speed ?? 1);
   hazardFlash = Math.max(0, hazardFlash - delta);
   last = now;
   if (playSurface.hidden) {
@@ -2176,62 +2336,13 @@ function frame(now) {
       showRunFinish();
     }
   }
-  repeatResize(now);
+  if (!playtest?.paused) repeatResize(playtest ? controlTime() : now);
   while (accumulator >= replayStep) {
     accumulator -= replayStep;
     if (attemptStarted === null || state.finished || settings.open || customLibrary.open || document.hidden) continue;
-    const held = [...pointers.values()];
-    const left = keys.has('KeyA') || held.includes('left');
-    const right = keys.has('KeyD') || held.includes('right');
-    const gateWasOpen = state.opened;
-    const gateTime = state.gateTime;
-    const exitWasOpen = state.exitOpen;
-    const wasPressing = state.pressing;
-    const speedBefore = state.boost.speed;
-    const jumpBefore = state.boost.jump;
-    const rocketBefore = state.rocket;
-    const burnerWasOff = state.elapsed === 0 || !burnerActive(state);
-    const finishWasBlocked = state.finishBlocked;
-    const movement = Number(right) - Number(left);
-    captureReplayAction(movement + 1 + (jump ? 3 : 0), now);
-    const outcome = tick(state, movement, jump, replayStep);
-    if (state.mineCues.length) for (const cue of new Set(state.mineCues)) playCue(cue);
-    if (state.finishBlocked && !finishWasBlocked) report('Collect every Finish key first.');
-    if (state.room.burner && burnerWasOff && burnerActive(state)) playCue('burner');
-    if (state.boost.speed > speedBefore) report('Speed boost');
-    if (state.boost.jump > jumpBefore) report('Jump boost');
-    if (state.rocket && !rocketBefore) report('Rocket ready');
-    if (gateWasOpen !== state.opened) playCue(!state.opened && (state.room.timed || state.room.gateDuration || state.room.plate) ? 'close' : 'switch');
-    if (state.room.exitGate && !state.opened && state.pressing && !wasPressing) report('Switch has no power.');
-    if (exitWasOpen !== state.exitOpen) playCue(state.exitOpen ? 'switch' : 'close');
-    if (gateTime > 0.45 && state.gateTime <= 0.45 && state.gateTime > 0) playCue('warning');
-    jump = false;
-    if (state.lockFeedback) {
-      if (gateWasOpen === state.opened) playCue(state.lockInput.length ? 'switch' : 'close');
-      report(state.lockFeedback);
-      state.lockFeedback = '';
-    }
-    if (outcome === 'fall' || outcome === 'hazard' || outcome === 'finishDestroyed') {
-      playCue('death');
-      retryAttempt(now);
-      if (outcome !== 'fall') hazardFlash = 0.28;
-      if (!state.finished) report(outcome === 'finishDestroyed' ? 'The finish was destroyed. Try again.' : 'Try again.');
-    }
-    if (outcome === 'finish') {
-      const { sections, sectionLabel = 'Room' } = state.level;
-      if (sections && state.section + 1 < sections.length) {
-        captureReplayAction(replayActions.nextRoom, now);
-        state = start(state.index, state.section + 1, state.level);
-        clearHeldControls();
-        fitRoomView();
-        updateLevelLabel();
-        captureGhost(now, true);
-        report(sectionLabel + ' cleared. ' + state.room.name + '.');
-      } else {
-        startCelebration(now);
-      }
-    }
+    simulateFrame(now, movementForFrame());
   }
+  syncPlaytestTools();
   if (challenge || !state.finished) updateRunClock(now);
   if (!state.finished) {
     if (!settings.open) captureGhost(now);
