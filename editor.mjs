@@ -416,7 +416,9 @@ export function createEditor(root, play, close) {
     ctx.font = 'bold 15px system-ui';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    if (zone) ctx.globalAlpha = 0.52;
     ctx.fillText(marker, x + w / 2, y + h / 2);
+    ctx.globalAlpha = 1;
   }
 
   function draw() {

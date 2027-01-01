@@ -1448,7 +1448,7 @@ function drawZoneArrows(zone, mirror) {
       ctx.save();
       ctx.translate(centerX, centerY);
       ctx.scale(scale, scale);
-      ctx.globalAlpha = edgeFade * (mirror && state.mirrored ? 0.47 : 0.31);
+      ctx.globalAlpha = edgeFade * (mirror && state.mirrored ? 0.32 : 0.19);
       ctx.fill(mirror ? mirrorArrow : updraftArrow);
       ctx.restore();
     }
