@@ -1419,6 +1419,43 @@ function drawBurner(burner) {
   for (let vent = x + 4; vent < x + w - 3; vent += 7) ctx.fillRect(vent, base + 1, 3, 2);
 }
 
+const updraftArrow = new Path2D('M 0 -15 L 11 -4 L 5 -4 L 5 14 L -5 14 L -5 -4 L -11 -4 Z');
+const mirrorArrow = new Path2D('M -18 0 L -8 -8 L -8 -3 L 8 -3 L 8 -8 L 18 0 L 8 8 L 8 3 L -8 3 L -8 8 Z');
+
+function drawZoneArrows(zone, mirror) {
+  const { x, y, w, h } = zone;
+  const inset = 4;
+  ctx.save();
+  ctx.globalAlpha = mirror ? 0.64 : 0.76;
+  drawBox(zone, mirror ? '#3e245c' : '#132e40',
+    mirror ? (state.mirrored ? '#f1d0ff' : '#b475d2') : '#4d8da5');
+  ctx.beginPath();
+  ctx.rect(x + inset, y + inset, w - inset * 2, h - inset * 2);
+  ctx.clip();
+
+  const columns = Math.max(1, Math.round(w / (mirror ? 64 : 44)));
+  const rows = Math.max(1, Math.round(h / 70));
+  const rowHeight = h / rows;
+  const scale = Math.min(1, (w / columns - inset * 2) / (mirror ? 36 : 22), (rowHeight - inset * 2) / 30);
+  const offset = mirror || h < 50 ? 0 : state.elapsed * 32 % rowHeight;
+  ctx.fillStyle = mirror ? '#edc2ff' : '#9ce9ff';
+  for (let column = 0; column < columns; column++) {
+    const centerX = x + (column + 0.5) * w / columns;
+    for (let row = 0; row <= rows; row++) {
+      const centerY = y + (row + 0.5) * rowHeight - offset;
+      const edgeFade = Math.min(1, (centerY - y) / 20, (y + h - centerY) / 20);
+      if (edgeFade <= 0) continue;
+      ctx.save();
+      ctx.translate(centerX, centerY);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = edgeFade * (mirror && state.mirrored ? 0.47 : 0.31);
+      ctx.fill(mirror ? mirrorArrow : updraftArrow);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
 function drawRoomObjects(room) {
   for (const zone of gravityZones(room)) {
     ctx.save();
@@ -1426,38 +1463,8 @@ function drawRoomObjects(room) {
     drawBox(zone, '#8168f1', '#ad9eff');
     ctx.restore();
   }
-  for (const draft of room.updrafts || []) {
-    ctx.save();
-    drawBox(draft, '#132e40', '#4d8da5');
-    ctx.beginPath();
-    ctx.rect(draft.x, draft.y, draft.w, draft.h);
-    ctx.clip();
-    ctx.strokeStyle = '#70bddb';
-    const phase = state.elapsed * 72 % 54;
-    for (let x = draft.x + cell / 2; x < draft.x + draft.w; x += cell * 2) {
-      for (let y = draft.y + 54 - phase; y < draft.y + draft.h + 12; y += 54) {
-        ctx.beginPath();
-        ctx.moveTo(x - 4, y + 9);
-        ctx.lineTo(x, y + 2);
-        ctx.lineTo(x + 4, y + 9);
-        ctx.moveTo(x, y + 2);
-        ctx.lineTo(x, y + 18);
-        ctx.stroke();
-      }
-    }
-    ctx.restore();
-  }
-  for (const zone of room.mirrors || []) {
-    ctx.save();
-    ctx.globalAlpha = 0.65;
-    drawBox(zone, '#3e245c', state.mirrored ? '#f1d0ff' : '#b475d2');
-    ctx.fillStyle = '#e5abff';
-    ctx.font = 'bold 15px system-ui';
-    for (let x = zone.x + 8; x + 22 < zone.x + zone.w; x += 54) {
-      ctx.fillText('\u2190\u2192', x, zone.y + 19);
-    }
-    ctx.restore();
-  }
+  for (const zone of room.updrafts || []) drawZoneArrows(zone, false);
+  for (const zone of room.mirrors || []) drawZoneArrows(zone, true);
   for (const zone of room.honey || []) {
     ctx.save();
     ctx.globalAlpha = 0.46;

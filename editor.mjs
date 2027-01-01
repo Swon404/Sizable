@@ -69,6 +69,7 @@ export function createEditor(root, play, close) {
   let current;
   let roomIndex = 0;
   let selected = -1;
+  let selectionPoint = null;
   let tool = 'select';
   let drag = null;
   let undo = [];
@@ -109,6 +110,7 @@ export function createEditor(root, play, close) {
     current = draft;
     roomIndex = 0;
     selected = -1;
+    selectionPoint = null;
     tool = 'select';
     drag = null;
     undo = [];
@@ -140,6 +142,7 @@ export function createEditor(root, play, close) {
     current.level = previous.level;
     roomIndex = previous.roomIndex;
     selected = previous.selected;
+    selectionPoint = null;
     current.revision = newId();
     save();
     render();
@@ -156,7 +159,10 @@ export function createEditor(root, play, close) {
   function setTool(value) {
     tool = value;
     drag = null;
-    if (tool !== 'select') selected = -1;
+    if (tool !== 'select') {
+      selected = -1;
+      selectionPoint = null;
+    }
     render();
   }
 
@@ -238,7 +244,7 @@ export function createEditor(root, play, close) {
       button.setAttribute('aria-pressed', String(button.dataset.object === tool));
       button.disabled = current.level.version === 1 && button.dataset.object.endsWith('Pickup');
     }
-    find('help').textContent = tool === 'select' ? 'Select or drag an object. Use the inspector to tune its settings.'
+    find('help').textContent = tool === 'select' ? 'Select or drag an object. Use its corner handle to resize, or choose an overlapping object in the inspector.'
       : tool === 'erase' ? 'Tap or drag over an object to remove it.' : tool === 'pan' ? 'Drag to scroll the board at higher zoom.' : 'Tap to place ' + objects[tool].label.toLowerCase() + ', or drag to size it.';
     renderInspector();
     draw();
@@ -293,6 +299,25 @@ export function createEditor(root, play, close) {
     const title = document.createElement('strong');
     title.textContent = spec.label;
     panel.append(title);
+    const overlapping = selectionPoint ? hits(selectionPoint) : [];
+    if (overlapping.length > 1 && overlapping.includes(selected)) {
+      const label = document.createElement('label');
+      label.textContent = 'Overlapping objects';
+      const picker = document.createElement('select');
+      for (const [layer, index] of overlapping.entries()) {
+        const object = room().objects[index];
+        picker.append(option(index, (layer + 1) + '. ' + objects[object.type].label + ' (' + object.x + ', ' + object.y + ')'));
+      }
+      picker.value = String(selected);
+      picker.addEventListener('change', () => {
+        selected = Number(picker.value);
+        renderInspector();
+        draw();
+        panel.querySelector('select').focus({ preventScroll: true });
+      });
+      label.append(picker);
+      panel.append(label);
+    }
     for (const [key, label, min, max] of [
       ['x', 'Column', 0, room().columns - item.w], ['y', 'Row', 0, rows - item.h],
       ['w', 'Width', 1, room().columns - item.x], ['h', 'Height', 1, rows - item.y],
@@ -401,8 +426,31 @@ export function createEditor(root, play, close) {
     for (let x = cell; x < width; x += cell) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, height); }
     for (let y = cell; y < height; y += cell) { ctx.moveTo(0, y + 0.5); ctx.lineTo(width, y + 0.5); }
     ctx.stroke();
-    if (selected >= 0 && room().objects[selected]) drawObject(room().objects[selected], true);
+    const selectedItem = room().objects[selected];
+    if (selectedItem) {
+      drawObject(selectedItem, true);
+      const handle = resizeHandle(selectedItem);
+      if (handle) {
+        const { x, y, scaleX, scaleY } = handle;
+        ctx.fillStyle = '#10172a';
+        ctx.fillRect(x - 7 * scaleX, y - 7 * scaleY, 14 * scaleX, 14 * scaleY);
+        ctx.fillStyle = '#55f4f7';
+        ctx.fillRect(x - 5 * scaleX, y - 5 * scaleY, 10 * scaleX, 10 * scaleY);
+      }
+    }
     if (drag?.placement) drawObject(drag.placement, true);
+  }
+
+  function resizeHandle(item) {
+    if (tool !== 'select' || !item || objects[item.type].fixed) return null;
+    const bounds = canvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return null;
+    const scaleX = canvas.width / bounds.width;
+    const scaleY = canvas.height / bounds.height;
+    const x = clamp((item.x + item.w) * cell, 7 * scaleX, canvas.width - 7 * scaleX);
+    const edgeY = (item.y + item.h) * cell;
+    const y = clamp(objects[item.type].singleRow ? edgeY - cell / 2 : edgeY, 7 * scaleY, canvas.height - 7 * scaleY);
+    return { x, y, scaleX, scaleY, clientX: bounds.left + x / scaleX, clientY: bounds.top + y / scaleY };
   }
 
   function location(event) {
@@ -413,11 +461,16 @@ export function createEditor(root, play, close) {
     };
   }
 
-  function hit(point) {
-    const inside = item => item.x <= point.x && point.x < item.x + item.w && item.y <= point.y && point.y < item.y + item.h;
+  function hits(point) {
+    const foreground = [];
+    const background = [];
     const list = room().objects;
-    for (let i = list.length - 1; i >= 0; i--) if (list[i].type !== 'lowGravity' && inside(list[i])) return i;
-    return list.findLastIndex(inside);
+    for (let i = list.length - 1; i >= 0; i--) {
+      const item = list[i];
+      if (point.x < item.x || point.x >= item.x + item.w || point.y < item.y || point.y >= item.y + item.h) continue;
+      (item.type === 'lowGravity' ? background : foreground).push(i);
+    }
+    return [...foreground, ...background];
   }
 
   function placement(start, end) {
@@ -444,7 +497,7 @@ export function createEditor(root, play, close) {
   }
 
   function erase(point) {
-    const index = hit(point);
+    const index = hits(point)[0] ?? -1;
     if (index >= 0) {
       room().objects.splice(index, 1);
       drag.changed = true;
@@ -475,7 +528,12 @@ export function createEditor(root, play, close) {
     const point = location(event);
     drag = { id: event.pointerId, start: point, before: snapshot(), changed: false };
     const board = canvas.parentElement;
-    if (board.scrollWidth > board.clientWidth || board.scrollHeight > board.clientHeight) {
+    const selectedItem = room().objects[selected];
+    const handle = resizeHandle(selectedItem);
+    if (handle && Math.abs(event.clientX - handle.clientX) <= 12 && Math.abs(event.clientY - handle.clientY) <= 12) {
+      drag.resize = { ...handle, startX: event.clientX, startY: event.clientY, w: selectedItem.w, h: selectedItem.h };
+    }
+    if (!drag.resize && (board.scrollWidth > board.clientWidth || board.scrollHeight > board.clientHeight)) {
       const gesture = drag;
       const { clientX: x, clientY: y } = event;
       gesture.holdOrigin = { x, y };
@@ -483,6 +541,7 @@ export function createEditor(root, play, close) {
         if (drag !== gesture) return;
         current.level = gesture.before.level;
         selected = gesture.before.selected;
+        selectionPoint = null;
         gesture.placement = null;
         beginPan(gesture, x, y);
         renderInspector();
@@ -491,9 +550,13 @@ export function createEditor(root, play, close) {
     }
     canvas.setPointerCapture(event.pointerId);
     if (tool === 'select') {
-      selected = hit(point);
-      const item = room().objects[selected];
-      if (item) drag.original = { x: item.x, y: item.y };
+      if (!drag.resize) {
+        const overlapping = hits(point);
+        if (!overlapping.includes(selected)) selected = overlapping[0] ?? -1;
+        selectionPoint = point;
+        const item = room().objects[selected];
+        if (item) drag.original = { x: item.x, y: item.y };
+      }
     } else if (tool === 'erase') erase(point);
     else drag.placement = placement(point, point);
     renderInspector();
@@ -512,7 +575,15 @@ export function createEditor(root, play, close) {
       drag.holdOrigin = null;
     }
     const point = location(event);
-    if (tool === 'select' && drag.original) {
+    if (drag.resize) {
+      const item = room().objects[selected];
+      const { startX, startY, scaleX, scaleY, w, h } = drag.resize;
+      const dw = Math.round((event.clientX - startX) * scaleX / cell);
+      const dh = Math.round((event.clientY - startY) * scaleY / cell);
+      item.w = clamp(w + dw, 1, room().columns - item.x - Math.max(0, item.travelX ?? 0));
+      if (!objects[item.type].singleRow) item.h = clamp(h + dh, 1, rows - item.y - Math.max(0, item.travelY ?? 0));
+      drag.changed = item.w !== w || item.h !== h;
+    } else if (tool === 'select' && drag.original) {
       const item = room().objects[selected];
       item.x = clamp(drag.original.x + point.x - drag.start.x, 0, room().columns - item.w);
       item.y = clamp(drag.original.y + point.y - drag.start.y, 0, rows - item.h);
@@ -531,6 +602,7 @@ export function createEditor(root, play, close) {
     if (cancelled) {
       current.level = finished.before.level;
       selected = finished.before.selected;
+      selectionPoint = null;
     } else if (finished.placement) {
       const item = placement(finished.start, location(event));
       const list = room().objects;
