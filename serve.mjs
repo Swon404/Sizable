@@ -8,6 +8,7 @@ const assets = new Map([
   ['/hitboxes.mjs', ['hitboxes.mjs', 'text/javascript']],
   ['/public-levels.json', ['public-levels.json', 'application/json']],
   ['/runs.mjs', ['runs.mjs', 'text/javascript']],
+  ['/replays.mjs', ['replays.mjs', 'text/javascript']],
   ['/editor.mjs', ['editor.mjs', 'text/javascript']],
   ['/level-data.mjs', ['level-data.mjs', 'text/javascript']],
   ['/physics.mjs', ['physics.mjs', 'text/javascript']],

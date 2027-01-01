@@ -1,4 +1,5 @@
 import { blueBlocks, burnerActive, choose, collisionBoxes, finishKeyNeeded, gravityZones, jumpGateOpen, keyGateOpen, mineBlast, phasePlatformActive, phaseProgress, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
+import { advanceReplay, makeReplay, recordReplayEvent, replayActions, replayStep, startReplay, validReplay } from './replays.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
 import { playCue, selectLevelMusic } from './sound.mjs';
 import { hazardOutline, hitboxNames } from './hitboxes.mjs';
@@ -17,6 +18,14 @@ const levelList = element('#level-list');
 const theme = element('#theme');
 const settings = element('#settings');
 const settingsToggle = element('#settings-toggle');
+const replayMenu = element('#replay-menu');
+const replayView = element('#replay-view');
+const replayClose = element('#replay-close');
+const replayClock = element('#replay-clock');
+const watchLast = element('#watch-last');
+const watchBest = element('#watch-best');
+const finishWatchLast = element('#finish-watch-last');
+const finishWatchBest = element('#finish-watch-best');
 const iphonePreview = element('#iphone-preview');
 const header = element('header');
 const gameLayout = element('.game-layout');
@@ -94,6 +103,9 @@ let attemptStarted = null;
 let settingsOpenedAt = null;
 let bestTime = null;
 let recording = [];
+let replayEvents = [];
+let playback = null;
+const lastReplays = new Map();
 let raceGhost = null;
 let ghostCursor = 0;
 const sessionRecords = new Map();
@@ -168,6 +180,26 @@ function captureGhost(now, final = false) {
   else recording = null;
 }
 
+function activeAttemptMilliseconds(now) {
+  return attemptStarted === null ? 0 : Math.max(0, (settingsOpenedAt ?? backgroundStartedAt ?? now) - attemptStarted);
+}
+
+function captureReplayAction(action, now = performance.now()) {
+  if (attemptStarted !== null) replayEvents = recordReplayEvent(replayEvents, activeAttemptMilliseconds(now), action);
+}
+
+function saveLastReplay(now) {
+  const tape = makeReplay(replayEvents, activeAttemptMilliseconds(now));
+  if (tape) lastReplays.set(ghostKey(), { tape, label: 'Last attempt replay' });
+  else if (attemptStarted !== null) lastReplays.delete(ghostKey());
+  return tape;
+}
+
+function readBestReplay() {
+  const tape = readGhost()?.replay;
+  return validReplay(tape) ? { tape, label: 'Best ghost replay' } : null;
+}
+
 function beginAttempt() {
   if (!state.finished && !settings.open && !customLibrary.open && !document.hidden && attemptStarted === null) {
     attemptStarted = performance.now();
@@ -176,7 +208,7 @@ function beginAttempt() {
 }
 
 function elapsedTime(now) {
-  return attemptStarted === null ? 0 : Math.max(0, Math.floor(((settingsOpenedAt ?? backgroundStartedAt ?? now) - attemptStarted) / 10));
+  return Math.floor(activeAttemptMilliseconds(now) / 10);
 }
 
 function updateRunClock(now) {
@@ -208,13 +240,16 @@ function recordFinish(now) {
     try { localStorage.setItem(recordKey(), String(time)); } catch { /* Retain the record for this session. */ }
   }
   captureGhost(now, true);
+  const tape = saveLastReplay(now);
   const previousGhost = readGhost();
   if (recording?.length >= 2 && (!previousGhost || time < previousGhost.time)) {
-    const ghost = { time, frames: recording };
+    const ghost = { time, frames: recording, ...(tape ? { replay: tape } : {}) };
     sessionGhosts.set(ghostKey(), ghost);
     try { localStorage.setItem(ghostKey(), JSON.stringify(ghost)); } catch { /* Keep a session copy. */ }
   }
   raceButton.hidden = !readGhost();
+  finishWatchLast.hidden = Boolean(challenge) || !tape;
+  finishWatchBest.hidden = Boolean(challenge) || !readBestReplay();
   raceResult.hidden = !raceGhost;
   if (raceGhost) {
     const difference = time - raceGhost.time;
@@ -264,7 +299,7 @@ function fitRoomView() {
   if (canvas.height !== height) canvas.height = height;
   const scale = Math.min(width / state.width, height / roomHeight);
   roomView = { x: (width - state.width * scale) / 2, y: (height - roomHeight * scale) / 2, scale };
-  if (state.choices) syncChoices();
+  if (state.choices && !playback) syncChoices();
 }
 
 try { setTheme(localStorage.getItem('sizable-theme')); } catch { setTheme('neon'); }
@@ -322,6 +357,7 @@ function updateLevelLabel() {
   element('#open-editor').disabled = Boolean(challenge);
   element('#custom-levels').disabled = Boolean(challenge);
   runMenu.hidden = Boolean(customKey && !challenge);
+  replayMenu.hidden = Boolean(challenge);
   labelHeaderAction(runMenu, challenge ? 'End campaign run' : 'Campaign runs', challenge ? '■' : '⚑');
   labelHeaderAction(element('#open-editor'), customKey ? (fromCustomLibrary ? 'Back to levels' : 'Back to editor') : 'Level editor',
     customKey ? '↩' : '✎');
@@ -338,6 +374,7 @@ function closeSettings() {
   hideRunSetup();
   settings.close();
   settingsToggle.setAttribute('aria-expanded', 'false');
+  replayMenu.setAttribute('aria-expanded', 'false');
 }
 
 function load(index, ghost = null, definition = rooms[index]) {
@@ -345,6 +382,7 @@ function load(index, ghost = null, definition = rooms[index]) {
   state = start(index, 0, withHitboxes(definition, challenge?.hitboxes));
   attemptStarted = null;
   recording = [];
+  replayEvents = [];
   raceGhost = ghost;
   ghostCursor = 0;
   preparePlayView();
@@ -407,6 +445,7 @@ function setPreview(destination) {
 
 function selectDestination(which) {
   if (!choose(state, which)) return;
+  captureReplayAction(which === 'top' ? replayActions.top : replayActions.below);
   preview = '';
   syncChoices();
   report('');
@@ -420,6 +459,9 @@ function changeSize(axis, amount) {
   }
   beginAttempt();
   const wasOpen = state.opened;
+  captureReplayAction(axis === 'width'
+    ? (amount > 0 ? replayActions.widthUp : replayActions.widthDown)
+    : (amount > 0 ? replayActions.heightUp : replayActions.heightDown));
   const message = resize(state, axis, amount);
   if (!wasOpen && state.opened) playCue('switch');
   report(!wasOpen && state.opened ? 'Gate opened.' : message);
@@ -487,7 +529,7 @@ async function openEditor(remix = null) {
 }
 
 function rememberCampaign() {
-  campaignRun = { state, attemptStarted, recording, raceGhost, ghostCursor, pausedAt: performance.now() };
+  campaignRun = { state, attemptStarted, recording, replayEvents, raceGhost, ghostCursor, pausedAt: performance.now() };
 }
 
 function resumeCampaign() {
@@ -495,7 +537,7 @@ function resumeCampaign() {
   fromCustomLibrary = false;
   showGame();
   if (campaignRun) {
-    ({ state, attemptStarted, recording, raceGhost, ghostCursor } = campaignRun);
+    ({ state, attemptStarted, recording, replayEvents, raceGhost, ghostCursor } = campaignRun);
     if (attemptStarted !== null) attemptStarted += performance.now() - campaignRun.pausedAt;
     campaignRun = null;
     if (state.hitboxes !== globalHitboxes) {
@@ -857,6 +899,8 @@ function showRunFinish() {
   raceButton.hidden = true;
   raceResult.hidden = true;
   element('#retry').hidden = true;
+  finishWatchLast.hidden = true;
+  finishWatchBest.hidden = true;
   runExit.hidden = !final;
   element('#finish-level').textContent = `${runModes[mode]} · ${entries ? 'Custom playlist' : 'Levels ' + (first + 1) + '–' + (last + 1)}`;
   element('#result').textContent = success ? 'Run cleared!' : final ? reason : 'Level cleared!';
@@ -894,6 +938,7 @@ function showFinishPanel() {
 }
 
 function retryAttempt(now) {
+  if (!state.finished) saveLastReplay(now);
   if (challenge && attemptStarted !== null) {
     endRunAttempt(challenge, elapsedTime(now), false);
     if (challenge.phase === 'failed') {
@@ -964,12 +1009,13 @@ document.addEventListener('touchend', event => {
 document.addEventListener('pointerdown', event => {
   if (!levelList.hidden && !event.target.closest('.level-picker')) setPicker(false);
 });
-function openSettings(showRuns = false) {
+function openSettings(showRuns = false, showReplays = false) {
   setPicker(false);
-  element('#settings-options').hidden = showRuns;
-  element('#settings-title').textContent = showRuns ? 'Campaign runs' : 'Settings';
+  element('#settings-options').hidden = showRuns || showReplays;
+  element('#settings-title').textContent = showRuns ? 'Campaign runs' : showReplays ? 'Replays' : 'Settings';
   runSetup.hidden = !showRuns;
-  element('#restart').hidden = showRuns;
+  element('#replay-options').hidden = !showReplays;
+  element('#restart').hidden = showRuns || showReplays;
   settingsOpenedAt = performance.now();
   const note = element('#creator-note');
   const text = state.room.instruction?.trim() || '';
@@ -977,10 +1023,84 @@ function openSettings(showRuns = false) {
   note.hidden = !text;
   note.querySelector('p').textContent = text;
   settings.showModal();
-  if (!showRuns) drawHitboxSample();
-  (showRuns ? runMenu : settingsToggle).setAttribute('aria-expanded', 'true');
+  if (!showRuns && !showReplays) drawHitboxSample();
+  (showRuns ? runMenu : showReplays ? replayMenu : settingsToggle).setAttribute('aria-expanded', 'true');
 }
 settingsToggle.addEventListener('click', () => openSettings());
+replayMenu.addEventListener('click', () => {
+  if (challenge) return;
+  watchLast.disabled = !lastReplays.has(ghostKey());
+  watchBest.disabled = !readBestReplay();
+  const notice = element('#replay-availability');
+  notice.hidden = !watchLast.disabled && !watchBest.disabled;
+  notice.textContent = readGhost() && watchBest.disabled
+    ? 'This older ghost is available for racing. Set a new record to replay its moves.'
+    : watchLast.disabled ? 'Finish or reset an attempt to replay it.' : 'Set a record to replay your best ghost.';
+  openSettings(false, true);
+});
+
+function openReplayView(replay, opener) {
+  if (!replay || playback || challenge) return;
+  closeSettings();
+  setPicker(false);
+  const now = performance.now();
+  playback = {
+    ...startReplay(state.index, state.level, replay.tape),
+    label: replay.label, since: now, pausedAt: now, hiddenAt: null, opener,
+    completeHidden: complete.hidden, headerInert: header.inert, gameInert: gameLayout.inert,
+  };
+  complete.hidden = true;
+  choices.hidden = true;
+  header.inert = true;
+  gameLayout.inert = true;
+  playSurface.setAttribute('data-replay', '');
+  replayView.hidden = false;
+  replayClose.focus({ preventScroll: true });
+}
+
+function closeReplayView() {
+  if (!playback) return;
+  const { pausedAt, opener, completeHidden, headerInert, gameInert } = playback;
+  playback = null;
+  if (attemptStarted !== null && !state.finished) attemptStarted += performance.now() - pausedAt;
+  playSurface.removeAttribute('data-replay');
+  replayView.hidden = true;
+  complete.hidden = completeHidden;
+  header.inert = headerInert;
+  gameLayout.inert = gameInert;
+  fitRoomView();
+  syncChoices();
+  (completeHidden ? replayMenu : opener).focus({ preventScroll: true });
+}
+
+function drawReplayView(now) {
+  const elapsed = Math.min(playback.tape.duration, Math.max(0, (playback.hiddenAt ?? now) - playback.since));
+  advanceReplay(playback, elapsed, (replayState, outcome) => {
+    if (replayState.mineCues.length) for (const cue of new Set(replayState.mineCues)) playCue(cue);
+    if (outcome === 'hazard' || outcome === 'fall' || outcome === 'finishDestroyed') playCue('death');
+  });
+  const text = playback.label + ' · ' + formatTime(Math.floor(elapsed / 10));
+  if (replayClock.textContent !== text) replayClock.textContent = text;
+  const live = { state, raceGhost, celebration, hazardFlash };
+  state = playback.state;
+  raceGhost = null;
+  celebration = null;
+  hazardFlash = 0;
+  try {
+    fitRoomView();
+    draw(now);
+  } finally {
+    ({ state, raceGhost, celebration, hazardFlash } = live);
+  }
+}
+
+for (const button of [watchLast, finishWatchLast]) {
+  button.addEventListener('click', () => openReplayView(lastReplays.get(ghostKey()), button));
+}
+for (const button of [watchBest, finishWatchBest]) {
+  button.addEventListener('click', () => openReplayView(readBestReplay(), button));
+}
+replayClose.addEventListener('click', closeReplayView);
 try {
   const overlay = localStorage.getItem('sizable-hitbox-overlay');
   if (['off', 'active', 'compare'].includes(overlay)) hitboxOverlay.value = overlay;
@@ -1022,7 +1142,7 @@ element('#next').addEventListener('click', () => {
   else load((state.index + 1) % rooms.length);
 });
 function requestJump() {
-  if (settings.open || customLibrary.open || state.finished || state.choices || !levelList.hidden) return false;
+  if (playback || settings.open || customLibrary.open || state.finished || state.choices || !levelList.hidden) return false;
   beginAttempt();
   jump = true;
   return true;
@@ -1037,7 +1157,13 @@ gameLayout.addEventListener('pointerdown', event => {
   event.preventDefault();
   requestJump();
 });
-element('#reset-size').addEventListener('click', () => { beginAttempt(); report(resetSize(state)); syncChoices(); });
+function resetPlayerSize() {
+  beginAttempt();
+  captureReplayAction(replayActions.reset);
+  report(resetSize(state));
+  syncChoices();
+}
+element('#reset-size').addEventListener('click', resetPlayerSize);
 
 for (const button of document.querySelectorAll('[data-resize]')) {
   const [axis, amount] = button.dataset.resize.split(',');
@@ -1076,6 +1202,10 @@ for (const button of document.querySelectorAll('[data-hold]')) {
 window.addEventListener('keydown', event => {
   if (playSurface.hidden || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement) return;
   const { code } = event;
+  if (playback) {
+    if (code === 'Escape') closeReplayView();
+    return;
+  }
   if (code === 'Space' && !(event.target instanceof HTMLInputElement)) {
     event.preventDefault();
     if (!event.repeat && requestJump()) keys.add(code);
@@ -1107,7 +1237,7 @@ window.addEventListener('keydown', event => {
   keys.add(code);
   if (event.repeat) return;
   if (sizeKeys[code]) beginResize(code, ...sizeKeys[code]);
-  if (code === 'KeyR') { report(resetSize(state)); syncChoices(); }
+  if (code === 'KeyR') resetPlayerSize();
 });
 window.addEventListener('keyup', event => {
   if (playSurface.hidden) return;
@@ -1117,6 +1247,14 @@ window.addEventListener('keyup', event => {
 });
 window.addEventListener('blur', clearHeldControls);
 document.addEventListener('visibilitychange', () => {
+  if (playback) {
+    if (document.hidden) playback.hiddenAt = performance.now();
+    else if (playback.hiddenAt !== null) {
+      playback.since += performance.now() - playback.hiddenAt;
+      playback.hiddenAt = null;
+    }
+    return;
+  }
   if (document.hidden) {
     backgroundStartedAt = settings.open || customLibrary.open ? null : performance.now();
     clearHeldControls();
@@ -2009,6 +2147,12 @@ function frame(now) {
     requestAnimationFrame(frame);
     return;
   }
+  if (playback) {
+    accumulator = 0;
+    drawReplayView(now);
+    requestAnimationFrame(frame);
+    return;
+  }
   if (challenge?.deadline && (challenge.phase === 'playing' || challenge.phase === 'between')) {
     const times = runTimes(challenge, elapsedTime(now));
     if (times[challenge.clock === 'igt' ? 'igt' : 'rta'] >= challenge.deadline) {
@@ -2020,8 +2164,8 @@ function frame(now) {
     }
   }
   repeatResize(now);
-  while (accumulator >= 1 / 120) {
-    accumulator -= 1 / 120;
+  while (accumulator >= replayStep) {
+    accumulator -= replayStep;
     if (attemptStarted === null || state.finished || settings.open || customLibrary.open || document.hidden) continue;
     const held = [...pointers.values()];
     const left = keys.has('KeyA') || held.includes('left');
@@ -2035,7 +2179,9 @@ function frame(now) {
     const rocketBefore = state.rocket;
     const burnerWasOff = state.elapsed === 0 || !burnerActive(state);
     const finishWasBlocked = state.finishBlocked;
-    const outcome = tick(state, Number(right) - Number(left), jump, 1 / 120);
+    const movement = Number(right) - Number(left);
+    captureReplayAction(movement + 1 + (jump ? 3 : 0), now);
+    const outcome = tick(state, movement, jump, replayStep);
     if (state.mineCues.length) for (const cue of new Set(state.mineCues)) playCue(cue);
     if (state.finishBlocked && !finishWasBlocked) report('Collect every Finish key first.');
     if (state.room.burner && burnerWasOff && burnerActive(state)) playCue('burner');
@@ -2061,6 +2207,7 @@ function frame(now) {
     if (outcome === 'finish') {
       const { sections, sectionLabel = 'Room' } = state.level;
       if (sections && state.section + 1 < sections.length) {
+        captureReplayAction(replayActions.nextRoom, now);
         state = start(state.index, state.section + 1, state.level);
         clearHeldControls();
         fitRoomView();

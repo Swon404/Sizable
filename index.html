@@ -27,6 +27,7 @@
         <button id="restart-level" class="header-action" type="button" aria-label="Reset level" title="Reset level"><span class="header-icon" aria-hidden="true">↻</span><span class="header-label">Reset level</span></button>
         <button id="run-menu" class="header-action" type="button" aria-label="Campaign runs" title="Campaign runs" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings"><span class="header-icon" aria-hidden="true">⚑</span><span class="header-label">Campaign runs</span></button>
       </div>
+      <button id="replay-menu" class="header-action" type="button" aria-label="Replays" title="Replays" aria-haspopup="dialog" aria-controls="settings" aria-expanded="false"><span class="header-icon" aria-hidden="true">&#9654;</span><span class="header-label">Replays</span></button>
       <button id="open-editor" class="header-action" type="button" aria-label="Level editor" title="Level editor"><span class="header-icon" aria-hidden="true">✎</span><span class="header-label">Level editor</span></button>
       <button id="settings-toggle" class="header-action" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-controls="settings" aria-expanded="false"><span class="header-icon" aria-hidden="true">⚙︎</span><span class="header-label">Settings</span></button>
     </header>
@@ -60,6 +61,7 @@
         <button class="jump" id="jump" type="button" aria-label="Jump" title="Jump"><span class="control-icon leap" aria-hidden="true"></span><span class="jump-label">Jump</span></button>
       </div>
     </div>
+    <div id="replay-view" hidden><output id="replay-clock"></output><button id="replay-close" type="button">Back to game</button></div>
     <p class="keyboard">Keyboard: A / D move · Space jumps · ← / → change width · ↓ / ↑ change height · R resets size</p>
     <p id="status" role="status"></p>
     <dialog id="settings" aria-labelledby="settings-title">
@@ -79,6 +81,11 @@
           <p id="hitbox-profile"></p>
           <p id="hitbox-legend" hidden>Pink dashed shows original hazard bounds. Green shows forgiving outlines. Cyan marks collision and trigger areas in the room.</p>
           <canvas id="hitbox-sample" width="250" height="88" aria-label="Original rectangular and forgiving spike and burner outlines" hidden></canvas>
+        </div>
+        <div id="replay-options" hidden>
+          <button id="watch-last" type="button">Replay last attempt</button>
+          <button id="watch-best" type="button">Replay best ghost</button>
+          <p id="replay-availability" hidden>Play an attempt to record its moves.</p>
         </div>
         <div id="run-setup" hidden>
           <label>Mode <select id="run-mode"><option value="lives">Five Lives</option><option value="time">Time Trial</option><option value="pb">One-attempt PB</option></select></label>
@@ -130,6 +137,8 @@
         <div class="finish-actions">
           <button id="retry">Retry</button>
           <button id="race" hidden>Race best ghost</button>
+          <button id="finish-watch-last" type="button" hidden>Replay last attempt</button>
+          <button id="finish-watch-best" type="button" hidden>Replay best ghost</button>
           <button id="next"></button>
           <button id="run-exit" type="button" hidden>Back to campaign</button>
         </div>

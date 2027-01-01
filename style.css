@@ -166,7 +166,7 @@ main[data-preview] {
 [data-landscape] .size { font-size: 13px; }
 [data-landscape] .size button { width: 54px; min-height: 52px; }
 [data-landscape] #reset-size { width: 54px; min-height: 52px; padding: 0; }
-[data-landscape] header { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto auto; align-items: center; gap: 4px 8px; padding-bottom: 5px; }
+[data-landscape] header { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto; align-items: center; gap: 4px 8px; padding-bottom: 5px; }
 [data-landscape] h1 { font-size: 23px; }
 [data-landscape] #settings-toggle { margin-left: 0; }
 [data-landscape] #level, [data-landscape] #settings-toggle, [data-landscape] .play-actions button { min-height: 32px; padding: 3px 6px; }
@@ -274,6 +274,12 @@ main[hidden], #level-editor[hidden] { display: none; }
 .editor-board canvas[data-pan] { touch-action: pan-x pan-y; cursor: grab; }
 
 #challenge-hud { color: var(--accent); font-variant-numeric: tabular-nums; }
+#replay-options:not([hidden]) { display: grid; gap: 6px; }
+#replay-availability { margin: 6px 0; color: var(--muted); font-size: 13px; }
+#replay-view:not([hidden]) { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 5px; }
+#replay-clock { color: var(--accent); font-variant-numeric: tabular-nums; }
+[data-replay] .controls, [data-replay] .keyboard { display: none; }
+[data-landscape][data-replay] .game-layout { grid-template-rows: minmax(0, 1fr); }
 #run-setup:not([hidden]) { display: grid; gap: 5px; padding: 5px 0 8px; }
 #run-custom-range:not([hidden]) { display: flex; gap: 8px; }
 #run-custom-range label { flex: 1; gap: 4px; }
