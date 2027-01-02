@@ -331,6 +331,13 @@ main:not([data-landscape]) .stage-slot:has(> #playtest-tools[data-docked]:not([h
 [data-docked] .playtest-grip { display: none; }
 .playtest-actions label { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 11px; }
 .playtest-actions :is(button, select) { min-height: 30px; padding: 2px 5px; font-size: 12px; }
+#playtest-speed {
+  appearance: textfield; width: 4.25em; min-height: 30px; padding: 2px 4px;
+  font: inherit; font-size: 16px; color: var(--text); background: var(--panel);
+  border: 1px solid var(--edge); border-radius: 6px; text-align: right;
+  -webkit-user-select: text; user-select: text;
+}
+#playtest-speed::-webkit-inner-spin-button { appearance: none; }
 .playtest-actions button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 #playtest-readout { padding-inline: 3px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 #replay-view:not([hidden]), #tas-view:not([hidden]), #tas-records:not([hidden]) { display: grid; gap: 6px; }

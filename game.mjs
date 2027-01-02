@@ -147,7 +147,7 @@ const pointers = new Map();
 const resizeHolds = new Map();
 const controlHoldDelay = 300;
 const controlRepeatInterval = 65;
-let stepHold = null;
+let frameHold = null;
 const stepHistoryLimit = 240;
 const sizeKeys = { ArrowLeft: ['width', -1], ArrowRight: ['width', 1], ArrowDown: ['height', -1], ArrowUp: ['height', 1] };
 
@@ -411,7 +411,7 @@ function clearHeldControls() {
   keys.clear();
   pointers.clear();
   resizeHolds.clear();
-  stepHold = null;
+  frameHold = null;
   jump = false;
 }
 
@@ -1085,7 +1085,7 @@ element('.level-picker').addEventListener('focusout', event => {
 });
 for (const type of ['contextmenu', 'selectstart', 'dragstart', 'dblclick']) {
   playSurface.addEventListener(type, event => {
-    if (!(event.target instanceof HTMLSelectElement)) event.preventDefault();
+    if (!(event.target instanceof HTMLSelectElement) && event.target !== playtestSpeed) event.preventDefault();
   });
 }
 let lastTap = null;
@@ -1130,7 +1130,7 @@ document.addEventListener('touchend', event => {
   event.preventDefault();
   // Movement and resizing are driven by pointer events. Menu buttons still need a click.
   const button = event.target.closest?.('button');
-  if (button && !button.matches('[data-hold], [data-resize], #jump')) button.click();
+  if (button && !button.matches('[data-hold], [data-resize], #jump, #playtest-step, #playtest-undo')) button.click();
 }, { capture: true, passive: false });
 document.addEventListener('pointerdown', event => {
   if (!levelList.hidden && !event.target.closest('.level-picker')) setPicker(false);
@@ -1424,7 +1424,7 @@ for (const button of document.querySelectorAll('[data-hold]')) {
 }
 
 window.addEventListener('keydown', event => {
-  if (playSurface.hidden || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement) return;
+  if (playSurface.hidden || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement || event.target === playtestSpeed) return;
   const { code } = event;
   if (playback) {
     if (code === 'Escape') closeReplayView();
@@ -1446,6 +1446,7 @@ window.addEventListener('keydown', event => {
   if (playtest && ['KeyP', 'Period', 'Comma'].includes(code) && !event.target.closest('input, textarea')) {
     event.preventDefault();
     if (event.repeat) return;
+    frameHold = null;
     if (code === 'KeyP') togglePlaytestPause();
     else if (code === 'Comma') undoPlaytestStep();
     else advancePlaytestFrame();
@@ -2399,13 +2400,17 @@ function syncPlaytestTools() {
   if (wasHidden !== playtestPanel.hidden && playtestPanel.hasAttribute('data-docked')) fitRoomView();
   tasToolsToggle.setAttribute('aria-expanded', String(!playtestPanel.hidden));
   tasToolsToggle.toggleAttribute('data-paused', Boolean(playtest?.paused));
-  if (playtestPanel.hidden || state.choices) stepHold = null;
-  if (playtestPanel.hidden) return;
+  if (playtestPanel.hidden) {
+    frameHold = null;
+    return;
+  }
   const pauseText = playtest.paused ? 'Resume' : 'Pause';
   if (playtestPause.textContent !== pauseText) playtestPause.textContent = pauseText;
   playtestStep.disabled = Boolean(state.choices);
   playtestUndo.disabled = !playtest.stepHistory.length;
-  if (Number(playtestSpeed.value) !== playtest.speed) playtestSpeed.value = String(playtest.speed);
+  if (frameHold?.button.disabled) frameHold = null;
+  const speedPercent = (playtest.speed * 100).toFixed(1);
+  if (document.activeElement !== playtestSpeed && playtestSpeed.value !== speedPercent) playtestSpeed.value = speedPercent;
   if (playtestHitboxes.value !== playtest.overlay) playtestHitboxes.value = playtest.overlay;
   playtestStepControls.hidden = !playtest.paused;
   playtestReadout.hidden = !playtest.paused;
@@ -2429,7 +2434,7 @@ function setPlaytestPaused(paused) {
   playtest.paused = paused;
   if (paused) markAssisted();
   else {
-    stepHold = null;
+    frameHold = null;
     playtest.stepHistory.length = 0;
   }
   accumulator = 0;
@@ -2472,10 +2477,9 @@ function rewindTrack(entries, length, lastEntry) {
 }
 
 function undoPlaytestStep() {
-  if (!playtest?.paused || playback || state.finished || settings.open || customLibrary.open || !levelList.hidden) return;
+  if (!playtest?.paused || playback || state.finished || settings.open || customLibrary.open || document.hidden || !levelList.hidden) return false;
   const previous = playtest.stepHistory.pop();
-  if (!previous) return;
-  stepHold = null;
+  if (!previous) return false;
   ({ state, attemptStarted, ghostCursor, jump } = previous);
   playtest.frames = previous.frames;
   playtest.events = rewindTrack(previous.events, previous.eventCount, previous.lastEvent);
@@ -2490,6 +2494,7 @@ function undoPlaytestStep() {
   updateGateCountdown();
   syncPlaytestTools();
   report('');
+  return true;
 }
 
 tasToolsToggle.addEventListener('click', event => {
@@ -2508,7 +2513,7 @@ playtestPanel.addEventListener('click', event => {
 });
 playtestPanel.addEventListener('pointerdown', event => {
   if (tasDrag || event.button !== 0 || playtestPanel.hasAttribute('data-docked') ||
-      event.target.closest('button, select, label')) return;
+      event.target.closest('button, input, select, label')) return;
   const panel = playtestPanel.getBoundingClientRect();
   tasDrag = { id: event.pointerId, x: event.clientX - panel.left, y: event.clientY - panel.top };
   playtestPanel.setPointerCapture(event.pointerId);
@@ -2532,27 +2537,43 @@ playtestPanel.addEventListener('lostpointercapture', event => {
   playtestPanel.removeAttribute('data-dragging');
 });
 playtestPause.addEventListener('click', togglePlaytestPause);
-playtestStep.addEventListener('pointerdown', event => {
-  if (event.button !== 0 || stepHold || playtestStep.disabled) return;
-  event.preventDefault();
-  playtestStep.setPointerCapture(event.pointerId);
-  stepHold = { pointer: event.pointerId, next: performance.now() + controlHoldDelay };
-  if (!advancePlaytestFrame()) stepHold = null;
-});
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  playtestStep.addEventListener(type, event => {
-    if (stepHold?.pointer === event.pointerId) stepHold = null;
+for (const [button, action] of [[playtestStep, advancePlaytestFrame], [playtestUndo, undoPlaytestStep]]) {
+  button.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || frameHold || button.disabled) return;
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    frameHold = { button, action, pointer: event.pointerId, next: performance.now() + controlHoldDelay };
+    if (!action()) frameHold = null;
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    button.addEventListener(type, event => {
+      if (frameHold?.pointer === event.pointerId) frameHold = null;
+    });
+  }
+  button.addEventListener('click', event => {
+    if (event.detail === 0) action();
   });
 }
-playtestStep.addEventListener('click', event => {
-  if (event.detail === 0) advancePlaytestFrame();
-});
-playtestUndo.addEventListener('click', undoPlaytestStep);
-playtestSpeed.addEventListener('change', () => {
-  playtest.speed = Number(playtestSpeed.value);
-  if (playtest.speed !== 1) markAssisted();
-  accumulator = 0;
-  syncPlaytestTools();
+function applyPlaytestSpeed() {
+  if (!playtest) return;
+  const value = playtestSpeed.valueAsNumber;
+  if (Number.isFinite(value)) {
+    const speed = Math.min(1000, Math.max(1, Math.round(value * 10))) / 1000;
+    if (playtest.speed !== speed) {
+      playtest.speed = speed;
+      if (speed !== 1) markAssisted();
+      accumulator = 0;
+    }
+  }
+  playtestSpeed.value = (playtest.speed * 100).toFixed(1);
+}
+playtestSpeed.addEventListener('change', applyPlaytestSpeed);
+playtestSpeed.addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    applyPlaytestSpeed();
+    playtestSpeed.blur();
+  }
 });
 playtestHitboxes.addEventListener('change', () => { playtest.overlay = playtestHitboxes.value; });
 playtestJump.addEventListener('click', () => { jump = !jump; syncPlaytestTools(); });
@@ -2649,9 +2670,9 @@ function frame(now) {
     return;
   }
   checkRunDeadline(now);
-  if (stepHold && now >= stepHold.next) {
-    stepHold.next = now + controlRepeatInterval;
-    if (!advancePlaytestFrame()) stepHold = null;
+  if (frameHold && now >= frameHold.next) {
+    frameHold.next = now + controlRepeatInterval;
+    if (!frameHold.action()) frameHold = null;
   }
   if (!playtest?.paused) repeatResize(playtest ? controlTime() : now);
   while (accumulator >= replayStep) {
