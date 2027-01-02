@@ -17,7 +17,7 @@ h1::before { content: '▦'; color: var(--accent); margin-right: .25em; }
 .header-label { display: none; }
 [data-landscape] .header-action { width: 36px; }
 #settings-options:not([hidden]) { display: grid; gap: 6px; }
-.time-panel { display: flex; gap: 12px; white-space: nowrap; font-size: 13px; color: var(--muted); }
+.time-panel { display: grid; line-height: 1; white-space: nowrap; font-size: 13px; color: var(--muted); }
 .time-panel span span, #finish-time { font-variant-numeric: tabular-nums; color: var(--text); }
 #ghost-target, #race-result { color: var(--accent); }
 #run-time { display: inline-block; min-width: 7ch; }
@@ -171,7 +171,7 @@ main[data-preview] {
 [data-landscape] h1 { font-size: 23px; }
 [data-landscape] #settings-toggle { margin-left: 0; }
 [data-landscape] #level, [data-landscape] #settings-toggle, [data-landscape] .play-actions button { min-height: 32px; padding: 3px 6px; }
-[data-landscape] .time-panel { gap: 0 8px; max-width: min(29vw, 255px); flex-wrap: wrap; font-size: 12px; }
+[data-landscape] .time-panel { font-size: 12px; }
 [data-landscape] #hint { padding: 4px 7px; font-size: 12px; }
 [data-landscape] #status { position: absolute; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 48px); left: 50%; transform: translateX(-50%); margin: 0; padding: 3px 6px; background: var(--page); border-radius: 5px; font-size: 11px; pointer-events: none; }
 [data-preview] #status { bottom: 68px; }
@@ -199,7 +199,6 @@ main header #level { min-width: 0; max-width: 100%; overflow: hidden; text-overf
 html[data-playing], html[data-playing] body, #settings, .level-list { touch-action: pan-y; }
 .game-layout, .controls, .stage, .finish-screen { touch-action: none; }
 main[hidden], #level-editor[hidden] { display: none; }
-[data-landscape] header { grid-template-columns: auto minmax(0, 1fr) auto auto auto auto; }
 [data-landscape] #open-editor { min-height: 32px; padding: 3px 6px; white-space: nowrap; }
 @media (max-width: 600px) {
   [data-landscape] #open-editor { font-size: 12px; padding-inline: 4px; }
