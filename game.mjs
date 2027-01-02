@@ -67,6 +67,7 @@ const playtestDock = element('#playtest-dock');
 const playtestStepControls = element('#playtest-step-controls');
 const playtestPause = element('#playtest-pause');
 const playtestStep = element('#playtest-step');
+const playtestUndo = element('#playtest-undo');
 const playtestSpeed = element('#playtest-speed');
 const playtestHitboxes = element('#playtest-hitboxes');
 const playtestDirection = element('#playtest-direction');
@@ -147,6 +148,7 @@ const resizeHolds = new Map();
 const controlHoldDelay = 300;
 const controlRepeatInterval = 65;
 let stepHold = null;
+const stepHistoryLimit = 240;
 const sizeKeys = { ArrowLeft: ['width', -1], ArrowRight: ['width', 1], ArrowDown: ['height', -1], ArrowUp: ['height', 1] };
 
 
@@ -469,7 +471,7 @@ function load(index, ghost = null, definition = rooms[index]) {
   const mode = challenge ? (challenge.tas ? 'tas' : 'regular') : ghost?.category ?? (tasEnabled ? 'tas' : null);
   if (mode === 'tas' || (onPlaytestClear && !challenge)) {
     const { paused = false, speed = 1, overlay = hitboxOverlay.value } = playtest ?? {};
-    playtest = { paused, speed, overlay, frames: 0, events: [], ghost: [],
+    playtest = { paused, speed, overlay, frames: 0, events: [], ghost: [], stepHistory: [],
       assisted: mode === 'tas' || (mode === null && (paused || speed !== 1)) };
     playtestDirection.value = '0';
   } else {
@@ -1441,10 +1443,11 @@ window.addEventListener('keydown', event => {
   }
   if (settings.open || customLibrary.open) return;
   if (event.target.closest('#playtest-tools select') && code.startsWith('Arrow')) return;
-  if (playtest && ['KeyP', 'Period'].includes(code) && !event.target.closest('input, textarea')) {
+  if (playtest && ['KeyP', 'Period', 'Comma'].includes(code) && !event.target.closest('input, textarea')) {
     event.preventDefault();
     if (event.repeat) return;
     if (code === 'KeyP') togglePlaytestPause();
+    else if (code === 'Comma') undoPlaytestStep();
     else advancePlaytestFrame();
     return;
   }
@@ -2401,6 +2404,7 @@ function syncPlaytestTools() {
   const pauseText = playtest.paused ? 'Resume' : 'Pause';
   if (playtestPause.textContent !== pauseText) playtestPause.textContent = pauseText;
   playtestStep.disabled = Boolean(state.choices);
+  playtestUndo.disabled = !playtest.stepHistory.length;
   if (Number(playtestSpeed.value) !== playtest.speed) playtestSpeed.value = String(playtest.speed);
   if (playtestHitboxes.value !== playtest.overlay) playtestHitboxes.value = playtest.overlay;
   playtestStepControls.hidden = !playtest.paused;
@@ -2424,7 +2428,10 @@ function markAssisted() {
 function setPlaytestPaused(paused) {
   playtest.paused = paused;
   if (paused) markAssisted();
-  else stepHold = null;
+  else {
+    stepHold = null;
+    playtest.stepHistory.length = 0;
+  }
   accumulator = 0;
   syncPlaytestTools();
 }
@@ -2436,11 +2443,53 @@ function togglePlaytestPause() {
 function advancePlaytestFrame() {
   if (!playtest || playback || state.finished || state.choices || settings.open || customLibrary.open || document.hidden) return false;
   setPlaytestPaused(true);
+  rememberPlaytestStep();
   beginAttempt();
   const movement = Number(playtestDirection.value) || movementForFrame();
   simulateFrame(performance.now(), movement);
   syncPlaytestTools();
   return true;
+}
+
+function rememberPlaytestStep() {
+  const { level, ...roomState } = state;
+  const { frames, events, ghost, stepHistory } = playtest;
+  // Keep the immutable level definition out of each live room snapshot.
+  stepHistory.push({
+    state: { ...structuredClone(roomState), level },
+    frames, attemptStarted, ghostCursor, jump,
+    events, eventCount: events?.length, lastEvent: events?.at(-1)?.slice(),
+    ghost, ghostCount: ghost?.length, lastGhost: ghost?.at(-1),
+  });
+  if (stepHistory.length > stepHistoryLimit) stepHistory.shift();
+}
+
+function rewindTrack(entries, length, lastEntry) {
+  if (!entries) return entries;
+  entries.length = length;
+  if (length) entries[length - 1] = lastEntry;
+  return entries;
+}
+
+function undoPlaytestStep() {
+  if (!playtest?.paused || playback || state.finished || settings.open || customLibrary.open || !levelList.hidden) return;
+  const previous = playtest.stepHistory.pop();
+  if (!previous) return;
+  stepHold = null;
+  ({ state, attemptStarted, ghostCursor, jump } = previous);
+  playtest.frames = previous.frames;
+  playtest.events = rewindTrack(previous.events, previous.eventCount, previous.lastEvent);
+  playtest.ghost = rewindTrack(previous.ghost, previous.ghostCount, previous.lastGhost);
+  preview = '';
+  hazardFlash = 0;
+  timePanel.toggleAttribute('data-attempt-started', attemptStarted !== null);
+  fitRoomView();
+  syncChoices();
+  updateLevelLabel();
+  updateRunClock(performance.now());
+  updateGateCountdown();
+  syncPlaytestTools();
+  report('');
 }
 
 tasToolsToggle.addEventListener('click', event => {
@@ -2498,6 +2547,7 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 playtestStep.addEventListener('click', event => {
   if (event.detail === 0) advancePlaytestFrame();
 });
+playtestUndo.addEventListener('click', undoPlaytestStep);
 playtestSpeed.addEventListener('change', () => {
   playtest.speed = Number(playtestSpeed.value);
   if (playtest.speed !== 1) markAssisted();
