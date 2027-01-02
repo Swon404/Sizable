@@ -1,8 +1,6 @@
-const chime = [1.65, 0.70];
 const sprite = {
   death: [0, 0.85],
-  switch: chime,
-  exit: chime,
+  switch: [1.65, 0.70],
   warning: [3.05, 0.60],
   close: [4.45, 0.75],
 };
@@ -133,10 +131,46 @@ function playMineCue(blast) {
   oscillator.stop(now + duration);
 }
 
+function playExitFanfare() {
+  const now = context.currentTime;
+  const chords = [
+    { offset: 0, duration: 0.18, level: 0.075, notes: [293.66, 440] },
+    { offset: 0.16, duration: 0.19, level: 0.075, notes: [392, 493.88] },
+    { offset: 0.33, duration: 0.79, level: 0.085, notes: [293.66, 369.99, 440, 587.33] },
+    { offset: 0.36, duration: 0.54, level: 0.038, notes: [880], wave: 'sine' },
+  ];
+  for (const { offset, duration, level, notes, wave = 'triangle' } of chords) {
+    const start = now + offset;
+    const end = start + duration;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0, start);
+    gain.gain.linearRampToValueAtTime(level, start + 0.027);
+    gain.gain.exponentialRampToValueAtTime(0.001, end - 0.025);
+    gain.gain.linearRampToValueAtTime(0, end);
+    gain.connect(context.destination);
+    for (const [index, frequency] of notes.entries()) {
+      const voice = context.createOscillator();
+      voice.type = wave;
+      voice.frequency.setValueAtTime(frequency, start);
+      voice.connect(gain);
+      voice.onended = () => {
+        voice.disconnect();
+        if (index === notes.length - 1) gain.disconnect();
+      };
+      voice.start(start);
+      voice.stop(end);
+    }
+  }
+}
+
 export function playCue(name) {
   if (!effectsControl.checked || context?.state !== 'running') return;
   if (name === 'mineFuse' || name === 'mineBlast') {
     playMineCue(name === 'mineBlast');
+    return;
+  }
+  if (name === 'exit') {
+    playExitFanfare();
     return;
   }
   if (name === 'burner') {
@@ -150,11 +184,10 @@ export function playCue(name) {
   const gain = context.createGain();
   const now = context.currentTime;
   const length = Math.min(duration, cues.duration - start);
-  const volume = name === 'exit' ? 0.9 : 0.58;
   source.buffer = cues;
   gain.gain.setValueAtTime(0, now);
-  gain.gain.linearRampToValueAtTime(volume, now + 0.008);
-  gain.gain.setValueAtTime(volume, now + Math.max(0.008, length - 0.025));
+  gain.gain.linearRampToValueAtTime(0.58, now + 0.008);
+  gain.gain.setValueAtTime(0.58, now + Math.max(0.008, length - 0.025));
   gain.gain.linearRampToValueAtTime(0, now + length);
   source.connect(gain).connect(context.destination);
   source.onended = () => { source.disconnect(); gain.disconnect(); };
