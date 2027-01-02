@@ -1,7 +1,7 @@
 import { blueBlocks, burnerActive, choose, collisionBoxes, finishKeyNeeded, gravityZones, jumpGateOpen, keyGateOpen, mineBlast, phasePlatformActive, phaseProgress, resetSize, resize, speedGateOpen, shapeGateOpen, start, tick } from './physics.mjs';
 import { advanceReplay, makeReplay, recordReplayEvent, replayActions, replayInputRows, replayInputText, replayStep, seekReplayFrame, startReplay, validReplay } from './replays.mjs';
 import { cell, roomHeight, roomWidth, rooms } from './rooms.mjs';
-import { playCue, selectLevelMusic } from './sound.mjs';
+import { deathPopDelay, deathPopTime, playCue, selectLevelMusic } from './sound.mjs';
 import { hazardOutline, hitboxNames } from './hitboxes.mjs';
 import { compileLevel, readPublishedLevels, savedDrafts } from './level-data.mjs';
 import { addRunResult, beginRun, endRunAttempt, failRun, nextRunLevel, readRunResult, runModes, runRecordKey, runTimes, startingLives } from './runs.mjs';
@@ -126,7 +126,6 @@ let jump = false;
 let preview = '';
 let messageUntil = 0;
 let deathPop = null;
-const deathPopTime = 340;
 let exitTransition = null;
 const exitAnimationTime = 780;
 const exitResultsDelay = 1400;
@@ -2225,12 +2224,8 @@ function retryAfterDeath(outcome, now, wallTime) {
 }
 
 function startDeathPop(outcome, now) {
-  playCue('death');
   const wallTime = Date.now();
-  if (reducedMotion.matches) {
-    retryAfterDeath(outcome, now, wallTime);
-    return;
-  }
+  playCue('death', deathPopDelay / 1000);
   deathPop = { start: now, wallTime, outcome, done: false };
   state.finished = true;
   clearHeldControls();
@@ -2246,20 +2241,22 @@ function completeDeathPop(now) {
 }
 
 function drawDeathPop(player, now) {
-  if (deathPop.done) return;
+  if (deathPop.done || reducedMotion.matches) return;
   const elapsed = Math.max(0, now - deathPop.start);
   const cx = player.x + player.w / 2;
   const cy = player.y + player.h / 2;
-  if (elapsed < 55 && deathPop.outcome !== 'fall') {
-    const swell = 1 + (elapsed / 55) * 0.16;
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(swell, 2 - swell);
-    drawPlayer({ x: -player.w / 2, y: -player.h / 2, w: player.w, h: player.h }, true);
-    ctx.restore();
+  if (elapsed < deathPopDelay) {
+    if (deathPop.outcome !== 'fall') {
+      const swell = 1 + (elapsed / deathPopDelay) * 0.16;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(swell, 2 - swell);
+      drawPlayer({ x: -player.w / 2, y: -player.h / 2, w: player.w, h: player.h }, true);
+      ctx.restore();
+    }
     return;
   }
-  const progress = Math.max(0, (elapsed - 55) / (deathPopTime - 55));
+  const progress = (elapsed - deathPopDelay) / (deathPopTime - deathPopDelay);
   const burstX = Math.max(8, Math.min(state.width - 8, cx));
   const burstY = Math.max(8, Math.min(roomHeight - 8, cy));
   const spread = 1 - (1 - progress) ** 2;

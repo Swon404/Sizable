@@ -1,9 +1,12 @@
 const sprite = {
-  death: [0, 0.85],
+  death: [0, 0.55],
   switch: [1.65, 0.70],
   warning: [3.05, 0.60],
   close: [4.45, 0.75],
 };
+const deathPlaybackRate = 0.72;
+export const deathPopDelay = 110;
+export const deathPopTime = deathPopDelay + Math.ceil(sprite.death[1] / deathPlaybackRate * 1000) + 25;
 
 const music = document.querySelector('#background-music');
 const musicControl = document.querySelector('#music-toggle');
@@ -163,7 +166,7 @@ function playExitFanfare() {
   }
 }
 
-export function playCue(name) {
+export function playCue(name, delay = 0) {
   if (!effectsControl.checked || context?.state !== 'running') return;
   if (name === 'mineFuse' || name === 'mineBlast') {
     playMineCue(name === 'mineBlast');
@@ -182,14 +185,17 @@ export function playCue(name) {
   if (start >= cues.duration) return;
   const source = context.createBufferSource();
   const gain = context.createGain();
-  const now = context.currentTime;
-  const length = Math.min(duration, cues.duration - start);
+  const now = context.currentTime + delay;
+  const sampleLength = Math.min(duration, cues.duration - start);
+  const rate = name === 'death' ? deathPlaybackRate : 1;
+  const length = sampleLength / rate;
   source.buffer = cues;
+  source.playbackRate.value = rate;
   gain.gain.setValueAtTime(0, now);
   gain.gain.linearRampToValueAtTime(0.58, now + 0.008);
   gain.gain.setValueAtTime(0.58, now + Math.max(0.008, length - 0.025));
   gain.gain.linearRampToValueAtTime(0, now + length);
   source.connect(gain).connect(context.destination);
   source.onended = () => { source.disconnect(); gain.disconnect(); };
-  source.start(now, start, length);
+  source.start(now, start, sampleLength);
 }
