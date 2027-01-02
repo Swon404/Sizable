@@ -76,6 +76,8 @@ const playtestJump = element('#playtest-jump');
 const playtestReadout = element('#playtest-readout');
 const tasView = element('#tas-view');
 const tasPause = element('#tas-pause');
+const tasBack = element('#tas-back');
+const tasForward = element('#tas-forward');
 const tasSeek = element('#tas-seek');
 const tasInputs = element('#tas-inputs');
 let backgroundStartedAt = null;
@@ -231,7 +233,7 @@ function sampleGhost(samples, time, final) {
 
 function activeAttemptMilliseconds(now) {
   if (playtest?.assisted) return tasMilliseconds(playtest.frames);
-  return attemptStarted === null ? 0 : Math.max(0, (deathPop?.start ?? exitTransition?.start ?? settingsOpenedAt ?? backgroundStartedAt ?? now) - attemptStarted);
+  return attemptStarted === null ? 0 : Math.max(0, (deathPop?.start ?? exitTransition?.start ?? playback?.pausedAt ?? settingsOpenedAt ?? backgroundStartedAt ?? now) - attemptStarted);
 }
 
 function captureReplayAction(action, now = performance.now(), countForTas = true) {
@@ -460,7 +462,7 @@ function updateLevelLabel() {
 
 function closeSettings() {
   if (!settings.open) return;
-  if (attemptStarted !== null && settingsOpenedAt !== null) attemptStarted += performance.now() - settingsOpenedAt;
+  if (!playback && attemptStarted !== null && settingsOpenedAt !== null) attemptStarted += performance.now() - settingsOpenedAt;
   settingsOpenedAt = null;
   hideRunSetup();
   settings.close();
@@ -470,6 +472,7 @@ function closeSettings() {
 
 function load(index, ghost = null, definition = rooms[index]) {
   closeSettings();
+  closeReplayView(false);
   state = start(index, 0, withHitboxes(definition, challenge?.hitboxes));
   const mode = challenge ? (challenge.tas ? 'tas' : 'regular') : ghost?.category ?? (tasEnabled ? 'tas' : null);
   if (mode === 'tas' || (onPlaytestClear && !challenge)) {
@@ -611,6 +614,7 @@ function showGame() {
 
 async function openEditor(remix = null, slot = null) {
   if (challenge) return;
+  closeReplayView(false);
   const fromCampaign = !state.level.customKey;
   try {
     if (!editor) {
@@ -643,6 +647,7 @@ function rememberCampaign() {
 }
 
 function resumeCampaign() {
+  closeReplayView(false);
   onPlaytestClear = null;
   playtest = null;
   fromCustomLibrary = false;
@@ -693,6 +698,7 @@ function loadPublicLevels() {
 
 function playLibraryLevel(definition) {
   closeCustomLibrary();
+  closeReplayView(false);
   if (!state.level.customKey) rememberCampaign();
   onPlaytestClear = null;
   playtest = null;
@@ -744,7 +750,7 @@ async function showPublicLevels() {
 
 function closeCustomLibrary() {
   if (!customLibrary.open) return;
-  if (attemptStarted !== null && settingsOpenedAt !== null) attemptStarted += performance.now() - settingsOpenedAt;
+  if (!playback && attemptStarted !== null && settingsOpenedAt !== null) attemptStarted += performance.now() - settingsOpenedAt;
   settingsOpenedAt = null;
   customLibrary.close();
 }
@@ -1069,6 +1075,7 @@ function showFinishPanel() {
 }
 
 function retryAttempt(now, wallTime = Date.now()) {
+  closeReplayView(false);
   if (!state.finished) saveLastReplay(now);
   if (challenge && attemptStarted !== null) {
     endRunAttempt(challenge, elapsedTime(now), false, wallTime);
@@ -1135,7 +1142,7 @@ document.addEventListener('touchend', event => {
   event.preventDefault();
   // Movement and resizing are driven by pointer events. Menu buttons still need a click.
   const button = event.target.closest?.('button');
-  if (button && !button.matches('[data-hold], [data-resize], #jump, #playtest-step, #playtest-undo')) button.click();
+  if (button && !button.matches('[data-hold], [data-resize], #jump, #playtest-step, #playtest-undo, #tas-back, #tas-forward')) button.click();
 }, { capture: true, passive: false });
 document.addEventListener('pointerdown', event => {
   if (!levelList.hidden && !event.target.closest('.level-picker')) setPicker(false);
@@ -1184,8 +1191,9 @@ replayMenu.addEventListener('click', () => {
 });
 
 function openReplayView(replay, opener) {
-  if (!replay || playback || challenge) return;
+  if (!replay || challenge) return;
   closeSettings();
+  closeReplayView(false);
   setPicker(false);
   const now = performance.now();
   playback = {
@@ -1195,7 +1203,7 @@ function openReplayView(replay, opener) {
   };
   complete.hidden = true;
   choices.hidden = true;
-  header.inert = true;
+  header.inert = false;
   gameLayout.inert = true;
   playSurface.setAttribute('data-replay', '');
   replayView.hidden = false;
@@ -1208,11 +1216,14 @@ function openReplayView(replay, opener) {
   replayClose.focus({ preventScroll: true });
 }
 
-function closeReplayView() {
+function closeReplayView(restoreFocus = true) {
   if (!playback) return;
   const { pausedAt, opener, completeHidden, headerInert, gameInert } = playback;
   playback = null;
-  if (attemptStarted !== null && !state.finished) attemptStarted += performance.now() - pausedAt;
+  frameHold = null;
+  const now = performance.now();
+  if (attemptStarted !== null && !state.finished) attemptStarted += now - pausedAt;
+  if (settingsOpenedAt !== null) settingsOpenedAt = now;
   playSurface.removeAttribute('data-replay');
   replayView.hidden = true;
   complete.hidden = completeHidden;
@@ -1221,7 +1232,7 @@ function closeReplayView() {
   gameLayout.inert = gameInert;
   fitRoomView();
   syncChoices();
-  (completeHidden ? replayMenu : opener).focus({ preventScroll: true });
+  if (restoreFocus) (completeHidden ? replayMenu : complete.contains(opener) ? opener : element('#next')).focus({ preventScroll: true });
 }
 
 function replayCue(replayState, outcome) {
@@ -1239,6 +1250,7 @@ function reviewTasFrame(frame) {
 }
 
 function toggleTasReplay() {
+  frameHold = null;
   if (playback.reviewFrame === null) reviewTasFrame(tasPosition());
   else {
     const startAt = playback.reviewFrame === playback.tape.duration ? 0 : playback.reviewFrame;
@@ -1255,8 +1267,8 @@ function drawReplayView(now) {
     if (frame === playback.tape.duration) reviewTasFrame(frame);
     tasSeek.value = frame;
     tasPause.textContent = playback.reviewFrame === null ? 'Pause' : frame === playback.tape.duration ? 'Replay' : 'Resume';
-    element('#tas-back').disabled = frame === 0;
-    element('#tas-forward').disabled = frame === playback.tape.duration;
+    tasBack.disabled = frame === 0;
+    tasForward.disabled = frame === playback.tape.duration;
     const entry = playback.tape.events[playback.cursor - 1];
     tasInputs.value = 'Frame ' + frame + ' / ' + playback.tape.duration + ' · ' +
       (entry?.[0] === frame ? replayInputText(entry[1]) : 'No input');
@@ -1287,11 +1299,19 @@ for (const [button, category] of [[watchLast, 'regular'], [element('#watch-tas-l
 for (const [button, category] of [[watchBest, 'regular'], [element('#watch-tas-best'), 'tas'], [finishWatchBest]]) {
   button.addEventListener('click', () => openReplayView(readBestReplay(category), button));
 }
-replayClose.addEventListener('click', closeReplayView);
+replayClose.addEventListener('click', () => closeReplayView());
 tasPause.addEventListener('click', toggleTasReplay);
-element('#tas-back').addEventListener('click', () => reviewTasFrame(tasPosition() - 1));
-element('#tas-forward').addEventListener('click', () => reviewTasFrame(tasPosition() + 1));
-tasSeek.addEventListener('input', () => reviewTasFrame(tasSeek.valueAsNumber));
+tasSeek.addEventListener('input', () => {
+  frameHold = null;
+  reviewTasFrame(tasSeek.valueAsNumber);
+});
+
+function stepTasReplay(amount) {
+  if (playback?.tape.clock !== 'frames' || settings.open || customLibrary.open || document.hidden || !levelList.hidden) return false;
+  const previous = tasPosition();
+  reviewTasFrame(previous + amount);
+  return playback.reviewFrame !== previous;
+}
 element('#tas-download').addEventListener('click', () => {
   const log = ['Frame\tInputs', ...Array.from(replayInputRows(playback.tape), row => row.join('\t'))];
   const url = URL.createObjectURL(new Blob([log.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }));
@@ -1431,32 +1451,7 @@ for (const button of document.querySelectorAll('[data-hold]')) {
 window.addEventListener('keydown', event => {
   if (playSurface.hidden || event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement || event.target === playtestSpeed) return;
   const { code } = event;
-  if (playback) {
-    if (code === 'Escape') closeReplayView();
-    else if (playback.tape.clock === 'frames' && ['KeyP', 'Comma', 'Period'].includes(code)) {
-      event.preventDefault();
-      if (code === 'KeyP' && !event.repeat) toggleTasReplay();
-      else if (code === 'Comma' || code === 'Period') reviewTasFrame(tasPosition() + (code === 'Comma' ? -1 : 1));
-    }
-    return;
-  }
-  if (code === 'Space' && playtest && event.target.closest('#playtest-tools button, #tas-tools-toggle')) return;
-  if (code === 'Space' && !(event.target instanceof HTMLInputElement)) {
-    event.preventDefault();
-    if (!event.repeat && requestJump()) keys.add(code);
-    return;
-  }
   if (settings.open || customLibrary.open) return;
-  if (event.target.closest('#playtest-tools select') && code.startsWith('Arrow')) return;
-  if (playtest && ['KeyP', 'Period', 'Comma'].includes(code) && !event.target.closest('input, textarea')) {
-    event.preventDefault();
-    if (event.repeat) return;
-    frameHold = null;
-    if (code === 'KeyP') togglePlaytestPause();
-    else if (code === 'Comma') undoPlaytestStep();
-    else advancePlaytestFrame();
-    return;
-  }
   if (!levelList.hidden) {
     if (['ArrowUp', 'ArrowDown', 'Escape'].includes(code)) {
       event.preventDefault();
@@ -1468,6 +1463,34 @@ window.addEventListener('keydown', event => {
         items[(target + items.length) % items.length].focus();
       }
     }
+    return;
+  }
+  if (playback) {
+    if (code === 'Escape') closeReplayView();
+    else if (playback.tape.clock === 'frames' && ['KeyP', 'Comma', 'Period'].includes(code)) {
+      event.preventDefault();
+      if (code === 'KeyP' && !event.repeat) toggleTasReplay();
+      else if (code !== 'KeyP') {
+        frameHold = null;
+        stepTasReplay(code === 'Comma' ? -1 : 1);
+      }
+    }
+    return;
+  }
+  if (code === 'Space' && playtest && event.target.closest('#playtest-tools button, #tas-tools-toggle')) return;
+  if (code === 'Space' && !(event.target instanceof HTMLInputElement)) {
+    event.preventDefault();
+    if (!event.repeat && requestJump()) keys.add(code);
+    return;
+  }
+  if (event.target.closest('#playtest-tools select') && code.startsWith('Arrow')) return;
+  if (playtest && ['KeyP', 'Period', 'Comma'].includes(code) && !event.target.closest('input, textarea')) {
+    event.preventDefault();
+    if (event.repeat) return;
+    frameHold = null;
+    if (code === 'KeyP') togglePlaytestPause();
+    else if (code === 'Comma') undoPlaytestStep();
+    else advancePlaytestFrame();
     return;
   }
   if (state.finished) return;
@@ -1485,7 +1508,7 @@ window.addEventListener('keydown', event => {
   if (code === 'KeyR') resetPlayerSize();
 });
 window.addEventListener('keyup', event => {
-  if (playSurface.hidden) return;
+  if (playSurface.hidden || playback || !levelList.hidden || settings.open || customLibrary.open) return;
   if (event.code === 'Space' && event.target instanceof HTMLButtonElement && event.target !== tasToolsToggle && !playtestPanel.contains(event.target)) event.preventDefault();
   keys.delete(event.code);
   endResize(event.code, true);
@@ -2678,7 +2701,10 @@ playtestPanel.addEventListener('lostpointercapture', event => {
   playtestPanel.removeAttribute('data-dragging');
 });
 playtestPause.addEventListener('click', togglePlaytestPause);
-for (const [button, action] of [[playtestStep, advancePlaytestFrame], [playtestUndo, undoPlaytestStep]]) {
+for (const [button, action] of [
+  [playtestStep, advancePlaytestFrame], [playtestUndo, undoPlaytestStep],
+  [tasBack, () => stepTasReplay(-1)], [tasForward, () => stepTasReplay(1)],
+]) {
   button.addEventListener('pointerdown', event => {
     if (event.button !== 0 || frameHold || button.disabled) return;
     event.preventDefault();
@@ -2784,18 +2810,20 @@ function frame(now) {
     requestAnimationFrame(frame);
     return;
   }
+  if (!playback) {
+    completeDeathPop(now);
+    completeExitTransition(now);
+    if ((!deathPop || deathPop.done) && (!exitTransition || exitTransition.done)) checkRunDeadline(now);
+  }
+  if (frameHold && now >= frameHold.next) {
+    frameHold.next = now + controlRepeatInterval;
+    if (frameHold.button.disabled || !frameHold.action()) frameHold = null;
+  }
   if (playback) {
     accumulator = 0;
     drawReplayView(now);
     requestAnimationFrame(frame);
     return;
-  }
-  completeDeathPop(now);
-  completeExitTransition(now);
-  if ((!deathPop || deathPop.done) && (!exitTransition || exitTransition.done)) checkRunDeadline(now);
-  if (frameHold && now >= frameHold.next) {
-    frameHold.next = now + controlRepeatInterval;
-    if (!frameHold.action()) frameHold = null;
   }
   if (!playtest?.paused) repeatResize(playtest ? controlTime() : now);
   while (accumulator >= replayStep) {
