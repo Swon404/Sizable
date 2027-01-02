@@ -4,7 +4,7 @@ export const timerModes = { igt: 'IGT', rta: 'RTA', both: 'RTA + IGT' };
 
 export function beginRun(mode, first, last, levelCount, options = {}) {
   const { clock = 'igt', lifeLimit = mode === 'lives' ? startingLives : mode === 'pb' ? 1 : null,
-    deadline = 0, startedAt = Date.now(), targets = [] } = options;
+    deadline = 0, startedAt = Date.now(), targets = [], tas = false } = options;
   if (!Object.hasOwn(runModes, mode) || !Object.hasOwn(timerModes, clock) || !Number.isInteger(first) ||
       !Number.isInteger(last) || first < 0 || last < first || last >= levelCount ||
       (lifeLimit !== null && (!Number.isInteger(lifeLimit) || lifeLimit < 1 || lifeLimit > 99)) ||
@@ -13,7 +13,7 @@ export function beginRun(mode, first, last, levelCount, options = {}) {
     throw new Error('Set a personal best on every level in this range first.');
   }
   return { mode, first, last, level: first, lives: mode === 'pb' ? 1 : lifeLimit, lifeLimit: mode === 'pb' ? 1 : lifeLimit,
-    clock, deadline, startedAt, targets, deaths: 0, total: 0, wallTotal: 0,
+    clock, deadline, startedAt, targets, tas, deaths: 0, total: 0, wallTotal: 0,
     levelTime: 0, wallSplitStart: 0, splits: [], wallSplits: [], phase: 'playing', reason: '' };
 }
 
@@ -36,9 +36,9 @@ export function failRun(run, time, reason, now = Date.now()) {
   run.reason = reason;
 }
 
-export function endRunAttempt(run, time, cleared, now = Date.now()) {
+export function endRunAttempt(run, time, cleared, now = Date.now(), recordTime = time) {
   if (run.phase !== 'playing') return;
-  if (cleared && run.mode === 'pb' && time >= run.targets[run.level - run.first]) {
+  if (cleared && run.mode === 'pb' && recordTime >= run.targets[run.level - run.first]) {
     failRun(run, time, 'Personal best missed', now);
     return;
   }
@@ -69,8 +69,8 @@ export function nextRunLevel(run) {
 export function runRecordKey(mode, first, last, levels, options = {}) {
   const versions = levels.slice(first, last + 1).map(level => level.recordVersion ?? 1).join('.');
   const { clock = 'igt', lifeLimit = mode === 'lives' ? startingLives : mode === 'pb' ? 1 : null, deadline = 0,
-    hitboxes = 'level' } = options;
-  const base = 'sizable-run:' + [mode, first + 1, last + 1, versions].join(':');
+    hitboxes = 'level', tas = false } = options;
+  const base = 'sizable-run:' + [mode, first + 1, last + 1, versions].join(':') + (tas ? ':tas' : '');
   const originalRange = hitboxes === 'legacy' && levels.slice(first, last + 1).every(level => (level.hitboxes ?? 'legacy') === 'legacy');
   const standard = mode !== 'pb' && clock === 'igt' && !deadline && (hitboxes === 'level' || originalRange) &&
     lifeLimit === (mode === 'lives' ? startingLives : null);

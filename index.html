@@ -20,8 +20,6 @@
         <span>Time <span id="run-time" role="timer">0:00.00</span></span>
         <span>Best <span id="best-time">—</span></span>
         <span id="ghost-target" hidden>Ghost <span id="ghost-time"></span></span>
-        <span id="challenge-hud" hidden></span>
-        <span id="gate-countdown" hidden>Gate <span id="gate-time"></span></span>
       </div>
       <div class="play-actions">
         <button id="restart-level" class="header-action" type="button" aria-label="Reset level" title="Reset level"><span class="header-icon" aria-hidden="true">↻</span><span class="header-label">Reset level</span></button>
@@ -35,11 +33,28 @@
       <div class="stage-slot">
         <section class="stage" aria-label="Game">
           <canvas width="972" height="450" aria-label="Sizable puzzle room"></canvas>
+          <span id="challenge-hud" hidden></span>
+          <div id="gate-countdown" class="countdown-bar" role="progressbar" aria-label="Gate time remaining" hidden></div>
+          <div id="run-countdown" class="countdown-bar" role="progressbar" aria-label="Campaign time remaining" hidden></div>
+          <button id="tas-tools-toggle" type="button" aria-controls="playtest-tools" aria-expanded="false" title="TAS tools" hidden>TAS</button>
           <div id="hint" hidden></div>
           <div id="choices" role="group" aria-label="Choose where to shrink" hidden>
             <button data-choice="top" aria-label="Stay on top" title="Stay on top"><span aria-hidden="true">↑</span></button>
             <button data-choice="below" aria-label="Drop below" title="Drop below"><span aria-hidden="true">↓</span></button>
           </div>
+          <section id="playtest-tools" aria-label="Playtest tools" hidden>
+            <div class="playtest-actions">
+              <button id="playtest-pause" type="button" title="Pause or resume (P)">Pause</button>
+              <button id="playtest-step" type="button" title="Advance one physics frame (.)">Advance frame</button>
+              <label>Speed <select id="playtest-speed"><option value="1">Full</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select></label>
+              <label>Hitboxes <select id="playtest-hitboxes"><option value="off">Off</option><option value="active">Active</option><option value="compare">Compare</option></select></label>
+            </div>
+            <div id="playtest-step-controls" class="playtest-actions" hidden>
+              <label>Step direction <select id="playtest-direction"><option value="0">Held controls</option><option value="-1">Left</option><option value="1">Right</option></select></label>
+              <button id="playtest-jump" type="button" aria-pressed="false">Jump next frame</button>
+            </div>
+            <output id="playtest-readout" title="The physics advances in 120 steps per second."></output>
+          </section>
         </section>
       </div>
       <div class="controls">
@@ -61,19 +76,6 @@
         <button class="jump" id="jump" type="button" aria-label="Jump" title="Jump"><span class="control-icon leap" aria-hidden="true"></span><span class="jump-label">Jump</span></button>
       </div>
     </div>
-    <section id="playtest-tools" aria-label="Playtest tools" hidden>
-      <div class="playtest-actions">
-        <button id="playtest-pause" type="button" title="Pause or resume (P)">Pause</button>
-        <button id="playtest-step" type="button" title="Advance one physics frame (.)">Advance frame</button>
-        <label>Speed <select id="playtest-speed"><option value="1">Full</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select></label>
-        <label>Hitboxes <select id="playtest-hitboxes"><option value="off">Off</option><option value="active">Active</option><option value="compare">Compare</option></select></label>
-      </div>
-      <div id="playtest-step-controls" class="playtest-actions" hidden>
-        <label>Step direction <select id="playtest-direction"><option value="0">Held controls</option><option value="-1">Left</option><option value="1">Right</option></select></label>
-        <button id="playtest-jump" type="button" aria-pressed="false">Jump next frame</button>
-      </div>
-      <output id="playtest-readout" title="The physics advances in 120 steps per second."></output>
-    </section>
     <section id="replay-view" aria-label="Replay" hidden>
       <div class="replay-actions"><output id="replay-clock"></output><button id="replay-close" type="button">Back to game</button></div>
       <div id="tas-view" hidden>
@@ -101,6 +103,7 @@
             <label hidden><input id="effects-toggle" type="checkbox" checked> Effects</label>
           </div>
           <label><input id="iphone-preview" type="checkbox"> iPhone 15 preview</label>
+          <label><input id="tas-mode" type="checkbox"> TAS Mode</label>
           <label><input id="forgiving-hitboxes" type="checkbox"> Forgiving hitboxes (all levels)</label>
           <label>Show hitboxes <select id="hitbox-overlay"><option value="off">Off</option><option value="active">Active rules</option><option value="compare">Compare hazards</option></select></label>
           <button id="campaign-dev" type="button">Campaign Dev Mode</button>

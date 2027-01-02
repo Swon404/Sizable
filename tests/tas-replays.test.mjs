@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resize, start, tick } from '../physics.mjs';
+import { beginRun, endRunAttempt, runRecordKey } from '../runs.mjs';
 import {
   advanceReplay, makeReplay, recordReplayEvent, replayActions, replayInputRows, replayStep, seekReplayFrame, startReplay, validReplay,
 } from '../replays.mjs';
@@ -52,4 +53,21 @@ test('standard replays still use millisecond timestamps', () => {
   assert.equal(playback.state.elapsed, replayStep);
   advanceReplay(playback, 37);
   assert.equal(playback.state.elapsed, 2 * replayStep);
+});
+
+test('TAS campaign records are separate and One-attempt PB compares exact frames', () => {
+  const levels = [{ recordVersion: 1 }];
+  const options = { tas: true, targets: [120], startedAt: 0 };
+  const regularKey = runRecordKey('pb', 0, 0, levels);
+  assert.notEqual(runRecordKey('pb', 0, 0, levels, options), regularKey);
+
+  const faster = beginRun('pb', 0, 0, 1, options);
+  endRunAttempt(faster, 99, true, 1000, 119);
+  assert.equal(faster.phase, 'cleared');
+  assert.deepEqual(faster.splits, [99]);
+
+  const tied = beginRun('pb', 0, 0, 1, options);
+  endRunAttempt(tied, 100, true, 1000, 120);
+  assert.equal(tied.phase, 'failed');
+  assert.equal(tied.reason, 'Personal best missed');
 });

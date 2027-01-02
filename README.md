@@ -24,7 +24,13 @@ Shooting stars can chase through openings one grid cell wide.
 
 **Custom levels** next to the campaign picker lists your drafts and public releases. Public levels can be played, downloaded as JSON, or copied into a local remix. The inspector configures gate timing, platform delays, switch sequence positions, clues, and timed boosts, speed gates, moving platforms, lava, fireballs, paired portals, single-use rockets, and spring pads. Set travel and cycle time in the inspector. Give both ends of a portal the same pair number. A room can use one red/blue route state, with separate cargo and timed exit gates. **Test room** tries the selected room. **Playtest level** runs all rooms in order. **Back to editor** returns to the draft. Drafts save in this browser, and **Export JSON** and **Import JSON** move a copy between browsers.
 
-During **Test room** or **Playtest level**, the playtest panel offers pause, slow motion, and hitboxes. Press **P** to pause or resume and **.** to advance one physics frame. While paused, you can set a direction and queue a jump for the next step. Paused, stepped, or slow-motion clears go into the separate **TAS** record. In the playtest **Replays** menu, both categories have their own best clear, race ghost, and last and best replays. In a TAS replay use **P** to pause, **,** to step back, and **.** to step forward. You can scrub to a frame and download the readable input log.
+Enable **TAS Mode** in **Settings** for campaign levels, custom levels, editor playtests, and campaign runs. It starts a fresh attempt. Campaign runs keep the mode they started with. Level and campaign records are stored separately for regular play and TAS.
+
+Open the **TAS** button in the playfield to show pause, frame advance, slow motion, and hitbox controls. **P** pauses or resumes, and **.** advances one physics frame even with the tools closed. While paused, you can set a direction and queue a jump for the next step. Editor playtests also offer these tools with global TAS Mode off. Using pause, frame advance, or slow motion there puts the attempt in the TAS category.
+
+The **Replays** menu keeps regular and TAS replays and ghosts in their respective categories. In a TAS replay, use **P** to pause, **,** to step back, and **.** to step forward. You can scrub to a frame and download the readable input log.
+
+A bar at the top of the playfield shows how long a timed gate stays open. A bar at the bottom shows time remaining on a campaign with a deadline. Campaign IGT advances with physics frames in TAS Mode. RTA continues through pauses.
 
 ## Edit the built-in campaign
 

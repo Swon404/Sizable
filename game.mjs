@@ -78,7 +78,9 @@ const runExit = element('#run-exit');
 let challenge = null;
 let returnLevel = 0;
 const runRecords = new Map();
-const gateClock = element('#gate-time');
+const runCountdown = element('#run-countdown');
+const tasMode = element('#tas-mode');
+const tasToolsToggle = element('#tas-tools-toggle');
 const bestClock = element('#best-time');
 const raceButton = element('#race');
 const raceResult = element('#race-result');
@@ -109,6 +111,10 @@ const palettes = {
 
 let state = start(0);
 let playtest = null;
+let toolsExpanded = false;
+let accumulator = 0;
+let tasEnabled = false;
+try { tasEnabled = localStorage.getItem('sizable-tas-mode') === 'on'; } catch { /* Use the default for this session. */ }
 let palette = palettes.neon;
 let jump = false;
 let preview = '';
@@ -152,8 +158,9 @@ const recordDisplay = (time, category) => formatTime(category === 'tas' ? Math.f
 
 function recordKey(definition = state.level, category = 'regular') {
   const { name, recordVersion, customKey, recordName = name } = definition;
-  const suffix = (definition.effectiveHitboxes ?? definition.hitboxes) === 'forgiving' ? ':forgiving' : '';
-  if (customKey) return 'sizable-custom-best:' + customKey + suffix + (category === 'tas' ? ':tas' : '');
+  const hitboxes = (definition.effectiveHitboxes ?? definition.hitboxes) === 'forgiving' ? ':forgiving' : '';
+  const suffix = hitboxes + (category === 'tas' ? ':tas' : '');
+  if (customKey) return 'sizable-custom-best:' + customKey + suffix;
   return `sizable-best:${recordName}${recordVersion ? ':v' + recordVersion : ''}${suffix}`;
 }
 
@@ -248,19 +255,43 @@ function elapsedTime(now) {
   return Math.floor(activeAttemptMilliseconds(now) / 10);
 }
 
+function updateCountdown(bar, remaining, total) {
+  bar.hidden = !(total > 0 && remaining > 0);
+  if (bar.hidden) return;
+  const fraction = Math.min(1, remaining / total);
+  bar.style.setProperty('--remaining', fraction);
+  bar.toggleAttribute('data-warning', fraction <= 0.2);
+  bar.setAttribute('aria-valuenow', String(Math.ceil(fraction * 100)));
+  const seconds = (Math.ceil(remaining / 10) / 10).toFixed(1) + 's';
+  if (bar.getAttribute('aria-valuetext') !== seconds) {
+    bar.setAttribute('aria-valuetext', seconds);
+    bar.title = seconds + ' remaining';
+  }
+}
+
+function updateGateCountdown() {
+  const { room, gateTime, exitOpen, opened } = state;
+  updateCountdown(gateCountdown, !state.finished && (room.exitGate ? exitOpen : opened) ? gateTime * 100 : 0,
+    (room.timed?.duration ?? room.gateDuration) * 100);
+}
+
 function updateRunClock(now) {
-  const value = formatTime(elapsedTime(now));
+  const elapsed = elapsedTime(now);
+  const value = formatTime(elapsed);
   if (runClock.textContent !== value) runClock.textContent = value;
   challengeHud.hidden = !challenge;
-  if (challenge) {
-    const { igt, rta } = runTimes(challenge, elapsedTime(now));
-    const lives = challenge.lives === null ? '' : ` · ${challenge.lives} / ${challenge.lifeLimit} lives`;
-    const clock = challenge.clock === 'both' ? `RTA ${formatTime(rta)} · IGT ${formatTime(igt)}`
-      : `${challenge.clock.toUpperCase()} ${formatTime(challenge.clock === 'igt' ? igt : rta)}`;
-    const limit = challenge.deadline ? ' / ' + formatTime(challenge.deadline) : '';
-    const total = clock + limit + lives;
-    if (challengeHud.textContent !== total) challengeHud.textContent = total;
+  if (!challenge) {
+    runCountdown.hidden = true;
+    return;
   }
+  const { igt, rta } = runTimes(challenge, elapsed);
+  const lives = challenge.lives === null ? '' : ` · ${challenge.lives} / ${challenge.lifeLimit} lives`;
+  const clock = challenge.clock === 'both' ? `RTA ${formatTime(rta)} · IGT ${formatTime(igt)}`
+    : `${challenge.clock.toUpperCase()} ${formatTime(challenge.clock === 'igt' ? igt : rta)}`;
+  const total = (challenge.tas ? 'TAS · ' : '') + clock + lives;
+  if (challengeHud.textContent !== total) challengeHud.textContent = total;
+  const remaining = challenge.deadline - (challenge.clock === 'igt' ? igt : rta);
+  updateCountdown(runCountdown, remaining, challenge.phase === 'playing' || challenge.phase === 'between' ? challenge.deadline : 0);
 }
 
 function showBest() {
@@ -393,6 +424,8 @@ function updateLevelLabel() {
   const chamber = sections?.length > 1 ? ` / ${sectionLabel} ${state.section + 1}/${sections.length}` : '';
   level.textContent = (customKey ? name : levelTitle(state.index)) + chamber;
   level.title = level.textContent + ' · ' + hitboxNames[state.hitboxes] + ' hitboxes';
+  tasMode.checked = tasEnabled;
+  tasMode.disabled = Boolean(challenge);
   forgivingHitboxes.checked = globalHitboxes === 'forgiving';
   forgivingHitboxes.disabled = Boolean(challenge);
   element('#hitbox-profile').textContent = hitboxNames[state.hitboxes] + ' hitboxes. ' + (challenge
@@ -424,14 +457,17 @@ function closeSettings() {
 function load(index, ghost = null, definition = rooms[index]) {
   closeSettings();
   state = start(index, 0, withHitboxes(definition, challenge?.hitboxes));
-  if (playtest) {
-    playtest.frames = 0;
-    playtest.events = [];
-    playtest.ghost = [];
-    playtest.assisted = playtest.paused || playtest.speed !== 1 || ghost?.category === 'tas';
+  const mode = challenge ? (challenge.tas ? 'tas' : 'regular') : ghost?.category ?? (tasEnabled ? 'tas' : null);
+  if (mode === 'tas' || (onPlaytestClear && !challenge)) {
+    const { paused = false, speed = 1, overlay = hitboxOverlay.value } = playtest ?? {};
+    playtest = { paused, speed, overlay, frames: 0, events: [], ghost: [],
+      assisted: mode === 'tas' || (mode === null && (paused || speed !== 1)) };
     playtestDirection.value = '0';
-    accumulator = 0;
+  } else {
+    playtest = null;
+    toolsExpanded = false;
   }
+  accumulator = 0;
   attemptStarted = null;
   recording = [];
   replayEvents = [];
@@ -447,6 +483,7 @@ function preparePlayView() {
   bestTime = readBest(state.level, recordCategory());
   showBest();
   updateRunClock(performance.now());
+  updateGateCountdown();
   setPicker(false);
   updateLevelLabel();
   complete.hidden = true;
@@ -563,7 +600,8 @@ async function openEditor(remix = null, slot = null) {
       const { createEditor } = await import('./editor.mjs');
       editor ??= createEditor(element('#level-editor'), (definition, onClear) => {
         onPlaytestClear = onClear;
-        playtest = { paused: false, speed: 1, overlay: hitboxOverlay.value, frames: 0, assisted: false };
+        playtest = null;
+        toolsExpanded = false;
         showGame();
         load(campaignRun.state.index, null, definition);
       }, () => {
@@ -583,7 +621,8 @@ async function openEditor(remix = null, slot = null) {
 }
 
 function rememberCampaign() {
-  campaignRun = { state, attemptStarted, recording, replayEvents, raceGhost, ghostCursor, pausedAt: performance.now() };
+  campaignRun = { state, attemptStarted, recording, replayEvents, raceGhost, ghostCursor,
+    playtest, toolsExpanded, tasEnabled, pausedAt: performance.now() };
 }
 
 function resumeCampaign() {
@@ -592,10 +631,13 @@ function resumeCampaign() {
   fromCustomLibrary = false;
   showGame();
   if (campaignRun) {
-    ({ state, attemptStarted, recording, replayEvents, raceGhost, ghostCursor } = campaignRun);
+    ({ state, attemptStarted, recording, replayEvents, raceGhost, ghostCursor, playtest, toolsExpanded } = campaignRun);
+    const tasChanged = campaignRun.tasEnabled !== tasEnabled;
     if (attemptStarted !== null) attemptStarted += performance.now() - campaignRun.pausedAt;
     campaignRun = null;
-    if (state.hitboxes !== globalHitboxes) {
+    if (tasChanged || state.hitboxes !== globalHitboxes) {
+      playtest = null;
+      toolsExpanded = false;
       load(state.index, null, state.level);
       return;
     }
@@ -817,7 +859,7 @@ function runSelection() {
   return { mode, first: Number(first), last: Number(last), clock: runClockMode.value, entries,
     lifeLimit: mode === 'pb' ? 1 : input === 0 ? null : input,
     deadline: (runDeadline.valueAsNumber || 0) * 6000 + Math.round((runDeadlineSeconds.valueAsNumber || 0) * 100),
-    hitboxes: globalHitboxes };
+    hitboxes: globalHitboxes, tas: tasEnabled };
 }
 
 function lookupRun({ mode, first, last, entries, ...options }) {
@@ -831,7 +873,7 @@ function lookupRun({ mode, first, last, entries, ...options }) {
 
 function updateRunSetup() {
   const selection = runSelection();
-  const { mode, first, last, clock, hitboxes, entries } = selection;
+  const { mode, first, last, clock, hitboxes, entries, tas } = selection;
   element('#run-playlist').hidden = entries === null;
   element('#run-custom-range').hidden = runRange.value !== 'custom';
   runLifeLimit.disabled = mode === 'pb';
@@ -840,7 +882,7 @@ function updateRunSetup() {
       : 'Both clocks are shown. RTA ranks the result and sets any deadline.';
   const rules = mode === 'pb' ? 'Beat each saved level time on the first attempt. ' : '';
   const timeRule = selection.deadline ? '' : ' Time limit off.';
-  element('#run-rules').textContent = rules + clockRule + ' ' + hitboxNames[hitboxes] + ' hitboxes.' + timeRule;
+  element('#run-rules').textContent = (tas ? 'TAS Mode. ' : '') + rules + clockRule + ' ' + hitboxNames[hitboxes] + ' hitboxes.' + timeRule;
   const invalid = (!runLifeLimit.disabled && !runLifeLimit.checkValidity()) ||
     !runDeadline.checkValidity() || !runDeadlineSeconds.checkValidity() || selection.deadline > 1440 * 6000;
   const start = element('#run-start');
@@ -862,10 +904,10 @@ function updateRunSetup() {
     element('#run-latest').textContent = '';
     return;
   }
-  const missing = mode === 'pb' && (entries?.map(entry => entry.definition) ?? rooms.slice(first, last + 1)).some(room => readBest(withHitboxes(room, hitboxes)) === null);
+  const missing = mode === 'pb' && (entries?.map(entry => entry.definition) ?? rooms.slice(first, last + 1)).some(room => readBest(withHitboxes(room, hitboxes), tas ? 'tas' : 'regular') === null);
   if (missing) {
     element('#run-start').disabled = true;
-    element('#run-record').textContent = 'Set a personal best on each selected level first.';
+    element('#run-record').textContent = tas ? 'Set a TAS best on each selected level first.' : 'Set a personal best on each selected level first.';
     element('#run-latest').textContent = '';
     return;
   }
@@ -901,10 +943,12 @@ function withHitboxes(room, choice = globalHitboxes) {
 
 function startRun({ mode, first, last, entries = null, ...options }) {
   const definitions = entries?.map(entry => entry.definition) ?? rooms.slice(first, last + 1);
-  const targets = mode === 'pb' ? definitions.map(room => readBest(withHitboxes(room, options.hitboxes))) : [];
+  const targets = mode === 'pb' ? definitions.map(room => readBest(withHitboxes(room, options.hitboxes), options.tas ? 'tas' : 'regular')) : [];
   const run = beginRun(mode, first, last, entries?.length ?? rooms.length, { ...options, startedAt: Date.now(), targets });
   if (!challenge) returnLevel = state.index;
   challenge = { ...run, entries, hitboxes: options.hitboxes ?? globalHitboxes };
+  playtest = null;
+  toolsExpanded = false;
   loadRunLevel();
   report(runModes[mode] + (entries ? ' · Custom playlist' : ' · Levels ' + (first + 1) + '–' + (last + 1)));
 }
@@ -917,6 +961,8 @@ function loadRunLevel() {
 
 function exitRun() {
   challenge = null;
+  playtest = null;
+  toolsExpanded = false;
   load(returnLevel);
 }
 
@@ -969,7 +1015,7 @@ function showRunFinish() {
   finishWatchLast.hidden = true;
   finishWatchBest.hidden = true;
   runExit.hidden = !final;
-  element('#finish-level').textContent = `${runModes[mode]} · ${entries ? 'Custom playlist' : 'Levels ' + (first + 1) + '–' + (last + 1)}`;
+  element('#finish-level').textContent = `${challenge.tas ? 'TAS · ' : ''}${runModes[mode]} · ${entries ? 'Custom playlist' : 'Levels ' + (first + 1) + '–' + (last + 1)}`;
   element('#result').textContent = success ? 'Run cleared!' : final ? reason : 'Level cleared!';
   const lossLabel = mode === 'lives' ? 'Lives lost ' : 'Retries ';
   element('#finish-time').textContent = final
@@ -1102,15 +1148,16 @@ replayMenu.addEventListener('click', () => {
   const regularBest = readBest(state.level, 'regular');
   const tasBest = readBest(state.level, 'tas');
   const regularSummary = element('#regular-best-summary');
-  regularSummary.hidden = !playtest;
+  const showCategories = Boolean(playtest || tasBest !== null || lastReplays.has(ghostKey('tas')));
+  regularSummary.hidden = !showCategories;
   regularSummary.textContent = 'Regular best ' + (regularBest === null ? '—' : recordDisplay(regularBest, 'regular'));
-  element('#tas-records').hidden = !playtest;
+  element('#tas-records').hidden = !showCategories;
   element('#tas-best-summary').textContent = 'TAS best ' + (tasBest === null ? '—' : recordDisplay(tasBest, 'tas') + ' · ' + tasBest + ' frames');
   element('#watch-tas-last').disabled = !lastReplays.has(ghostKey('tas'));
   element('#watch-tas-best').disabled = !readBestReplay('tas');
   element('#race-tas').disabled = !readGhost('tas');
-  element('#race-regular').hidden = !playtest;
-  element('#race-regular').disabled = !readGhost('regular');
+  element('#race-regular').hidden = !showCategories;
+  element('#race-regular').disabled = tasEnabled || !readGhost('regular');
   const notice = element('#replay-availability');
   notice.hidden = !watchLast.disabled && !watchBest.disabled;
   notice.textContent = readGhost('regular') && watchBest.disabled
@@ -1210,6 +1257,7 @@ function drawReplayView(now) {
   hazardFlash = 0;
   try {
     fitRoomView();
+    updateGateCountdown();
     draw(now);
   } finally {
     ({ state, raceGhost, celebration, hazardFlash } = live);
@@ -1238,8 +1286,26 @@ element('#tas-download').addEventListener('click', () => {
 });
 try {
   const overlay = localStorage.getItem('sizable-hitbox-overlay');
-  if (['off', 'active', 'compare'].includes(overlay)) hitboxOverlay.value = overlay;
+  if (['off', 'active', 'compare'].includes(overlay)) {
+    hitboxOverlay.value = overlay;
+    if (playtest) playtest.overlay = overlay;
+  }
 } catch { /* Use the defaults when storage is unavailable. */ }
+tasMode.addEventListener('change', () => {
+  const inProgress = (attemptStarted !== null && !state.finished) ||
+    (campaignRun && campaignRun.attemptStarted !== null && !campaignRun.state.finished);
+  if (challenge || (inProgress && !window.confirm('Changing TAS Mode starts a fresh attempt. Continue?'))) {
+    tasMode.checked = tasEnabled;
+    return;
+  }
+  if (attemptStarted !== null && !state.finished) saveLastReplay(performance.now());
+  tasEnabled = tasMode.checked;
+  try { localStorage.setItem('sizable-tas-mode', tasEnabled ? 'on' : 'off'); } catch { /* Keep the setting for this session. */ }
+  playtest = null;
+  toolsExpanded = false;
+  load(state.index, null, state.level);
+  report(tasEnabled ? 'TAS Mode enabled.' : 'TAS Mode disabled.');
+});
 forgivingHitboxes.addEventListener('change', () => {
   if (challenge) return;
   globalHitboxes = forgivingHitboxes.checked ? 'forgiving' : 'legacy';
@@ -1267,7 +1333,7 @@ for (const button of [element('#restart'), element('#restart-level')]) {
 element('#retry').addEventListener('click', () => restart());
 function raceRecord(category) {
   const ghost = readGhost(category);
-  if (!ghost) return;
+  if (!ghost || (tasEnabled && category === 'regular')) return;
   if (playtest && category === 'regular') {
     playtest.paused = false;
     playtest.speed = 1;
@@ -1299,7 +1365,7 @@ element('#jump').addEventListener('click', event => { if (event.detail === 0) re
 gameLayout.addEventListener('pointerdown', event => {
   if (event.button !== 0 || !playSurface.hasAttribute('data-landscape') ||
       (!iphonePreview.checked && event.pointerType !== 'touch') ||
-      event.target.closest('button, input, select, a, [role="button"]')) return;
+      event.target.closest('#playtest-tools, button, input, select, a, [role="button"]')) return;
   event.preventDefault();
   requestJump();
 });
@@ -1357,13 +1423,14 @@ window.addEventListener('keydown', event => {
     }
     return;
   }
-  if (code === 'Space' && playtest && event.target.closest('#playtest-tools button')) return;
+  if (code === 'Space' && playtest && event.target.closest('#playtest-tools button, #tas-tools-toggle')) return;
   if (code === 'Space' && !(event.target instanceof HTMLInputElement)) {
     event.preventDefault();
     if (!event.repeat && requestJump()) keys.add(code);
     return;
   }
   if (settings.open || customLibrary.open) return;
+  if (event.target.closest('#playtest-tools select') && code.startsWith('Arrow')) return;
   if (playtest && ['KeyP', 'Period'].includes(code) && !event.target.closest('input, textarea')) {
     event.preventDefault();
     if (event.repeat) return;
@@ -1400,7 +1467,7 @@ window.addEventListener('keydown', event => {
 });
 window.addEventListener('keyup', event => {
   if (playSurface.hidden) return;
-  if (event.code === 'Space' && event.target instanceof HTMLButtonElement && !playtestPanel.contains(event.target)) event.preventDefault();
+  if (event.code === 'Space' && event.target instanceof HTMLButtonElement && event.target !== tasToolsToggle && !playtestPanel.contains(event.target)) event.preventDefault();
   keys.delete(event.code);
   endResize(event.code, true);
 });
@@ -2121,7 +2188,8 @@ function startCelebration(now) {
     }),
   };
   if (challenge) {
-    endRunAttempt(challenge, Math.max(1, elapsedTime(now)), true);
+    const time = Math.max(1, elapsedTime(now));
+    endRunAttempt(challenge, time, true, Date.now(), challenge.tas ? playtest.frames : time);
     showRunFinish();
     return;
   }
@@ -2306,14 +2374,16 @@ function draw(now) {
 }
 
 let last = performance.now();
-let accumulator = 0;
 
 function controlTime() {
   return playtest ? playtest.frames * replayStep * 1000 : performance.now();
 }
 
 function syncPlaytestTools() {
-  playtestPanel.hidden = !playtest || Boolean(playback) || state.finished;
+  tasToolsToggle.hidden = !playtest || Boolean(playback) || state.finished;
+  playtestPanel.hidden = tasToolsToggle.hidden || !toolsExpanded;
+  tasToolsToggle.setAttribute('aria-expanded', String(!playtestPanel.hidden));
+  tasToolsToggle.toggleAttribute('data-paused', Boolean(playtest?.paused));
   if (playtestPanel.hidden) return;
   const pauseText = playtest.paused ? 'Resume' : 'Pause';
   if (playtestPause.textContent !== pauseText) playtestPause.textContent = pauseText;
@@ -2321,6 +2391,7 @@ function syncPlaytestTools() {
   if (Number(playtestSpeed.value) !== playtest.speed) playtestSpeed.value = String(playtest.speed);
   if (playtestHitboxes.value !== playtest.overlay) playtestHitboxes.value = playtest.overlay;
   playtestStepControls.hidden = !playtest.paused;
+  playtestReadout.hidden = !playtest.paused;
   playtestJump.setAttribute('aria-pressed', String(jump));
   const { x, y } = state.player;
   const readout = 'Frame ' + playtest.frames + ' / ' + (playtest.frames * replayStep).toFixed(3) +
@@ -2357,6 +2428,10 @@ function advancePlaytestFrame() {
   syncPlaytestTools();
 }
 
+tasToolsToggle.addEventListener('click', () => {
+  toolsExpanded = !toolsExpanded;
+  syncPlaytestTools();
+});
 playtestPause.addEventListener('click', togglePlaytestPause);
 playtestStep.addEventListener('click', advancePlaytestFrame);
 playtestSpeed.addEventListener('change', () => {
@@ -2390,6 +2465,7 @@ function simulateFrame(now, movement) {
   captureReplayAction(movement + 1 + (jump ? 3 : 0), now, advances);
   const outcome = tick(state, movement, jump, replayStep);
   if (advances) captureTasGhost();
+  if (challenge?.tas && checkRunDeadline(now)) return;
   if (state.mineCues.length) for (const cue of new Set(state.mineCues)) playCue(cue);
   if (state.finishBlocked && !finishWasBlocked) report('Collect every Finish key first.');
   if (state.room.burner && burnerWasOff && burnerActive(state)) playCue('burner');
@@ -2429,6 +2505,19 @@ function simulateFrame(now, movement) {
   }
 }
 
+function checkRunDeadline(now) {
+  if (!challenge?.deadline || (challenge.phase !== 'playing' && challenge.phase !== 'between')) return false;
+  const elapsed = elapsedTime(now);
+  const times = runTimes(challenge, elapsed);
+  if (times[challenge.clock === 'igt' ? 'igt' : 'rta'] < challenge.deadline) return false;
+  failRun(challenge, elapsed, 'Time limit reached');
+  closeSettings();
+  state.finished = true;
+  clearHeldControls();
+  showRunFinish();
+  return true;
+}
+
 function frame(now) {
   const delta = Math.min(0.05, (now - last) / 1000);
   if (!playtest?.paused) accumulator += delta * (playtest?.speed ?? 1);
@@ -2445,16 +2534,7 @@ function frame(now) {
     requestAnimationFrame(frame);
     return;
   }
-  if (challenge?.deadline && (challenge.phase === 'playing' || challenge.phase === 'between')) {
-    const times = runTimes(challenge, elapsedTime(now));
-    if (times[challenge.clock === 'igt' ? 'igt' : 'rta'] >= challenge.deadline) {
-      failRun(challenge, elapsedTime(now), 'Time limit reached');
-      closeSettings();
-      state.finished = true;
-      clearHeldControls();
-      showRunFinish();
-    }
-  }
+  checkRunDeadline(now);
   if (!playtest?.paused) repeatResize(playtest ? controlTime() : now);
   while (accumulator >= replayStep) {
     accumulator -= replayStep;
@@ -2467,11 +2547,7 @@ function frame(now) {
     if (!settings.open) captureGhost(now);
   }
   if (status.textContent && now > messageUntil) status.textContent = '';
-  gateCountdown.hidden = state.room.exitGate ? !state.exitOpen : !state.opened || !(state.room.timed || state.room.gateDuration);
-  if (!gateCountdown.hidden) {
-    const remaining = (Math.ceil(state.gateTime * 10) / 10).toFixed(1) + 's';
-    if (gateClock.textContent !== remaining) gateClock.textContent = remaining;
-  }
+  updateGateCountdown();
   element('[data-hold="left"]').classList.toggle('pressed', keys.has('KeyA') || [...pointers.values()].includes('left'));
   element('[data-hold="right"]').classList.toggle('pressed', keys.has('KeyD') || [...pointers.values()].includes('right'));
   element('#jump').classList.toggle('pressed', keys.has('Space'));
