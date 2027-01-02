@@ -2239,6 +2239,7 @@ function startExitTransition(now) {
   exitTransition = { start: now, duration: reducedMotion.matches ? 180 : exitAnimationTime, nextSection, done: false };
   header.inert = true;
   gameLayout.inert = true;
+  playCue('exit');
 }
 
 function completeExitTransition(now) {

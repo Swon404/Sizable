@@ -1,6 +1,8 @@
+const chime = [1.65, 0.70];
 const sprite = {
   death: [0, 0.85],
-  switch: [1.65, 0.70],
+  switch: chime,
+  exit: chime,
   warning: [3.05, 0.60],
   close: [4.45, 0.75],
 };
@@ -85,6 +87,7 @@ function unlock() {
 
 musicControl.addEventListener('change', syncMusic);
 window.addEventListener('pointerdown', unlock);
+window.addEventListener('pointerup', unlock);
 window.addEventListener('keydown', unlock);
 
 function playBurner() {
@@ -147,10 +150,11 @@ export function playCue(name) {
   const gain = context.createGain();
   const now = context.currentTime;
   const length = Math.min(duration, cues.duration - start);
+  const volume = name === 'exit' ? 0.9 : 0.58;
   source.buffer = cues;
   gain.gain.setValueAtTime(0, now);
-  gain.gain.linearRampToValueAtTime(0.58, now + 0.008);
-  gain.gain.setValueAtTime(0.58, now + Math.max(0.008, length - 0.025));
+  gain.gain.linearRampToValueAtTime(volume, now + 0.008);
+  gain.gain.setValueAtTime(volume, now + Math.max(0.008, length - 0.025));
   gain.gain.linearRampToValueAtTime(0, now + length);
   source.connect(gain).connect(context.destination);
   source.onended = () => { source.disconnect(); gain.disconnect(); };
