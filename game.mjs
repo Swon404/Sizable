@@ -144,8 +144,9 @@ const iphoneScreen = { width: 852, height: 393 };
 const keys = new Set();
 const pointers = new Map();
 const resizeHolds = new Map();
-const resizeHoldDelay = 300;
-const resizeRepeatInterval = 65;
+const controlHoldDelay = 300;
+const controlRepeatInterval = 65;
+let stepHold = null;
 const sizeKeys = { ArrowLeft: ['width', -1], ArrowRight: ['width', 1], ArrowDown: ['height', -1], ArrowUp: ['height', 1] };
 
 
@@ -408,6 +409,7 @@ function clearHeldControls() {
   keys.clear();
   pointers.clear();
   resizeHolds.clear();
+  stepHold = null;
   jump = false;
 }
 
@@ -573,7 +575,7 @@ function beginResize(id, axis, amount) {
     return;
   }
   beginAttempt();
-  resizeHolds.set(id, { axis, amount, next: controlTime() + resizeHoldDelay, repeated: false });
+  resizeHolds.set(id, { axis, amount, next: controlTime() + controlHoldDelay, repeated: false });
 }
 
 function endResize(id, allowTap = false) {
@@ -586,7 +588,7 @@ function repeatResize(now) {
   for (const hold of resizeHolds.values()) {
     if (now < hold.next) continue;
     hold.repeated = true;
-    hold.next = now + resizeRepeatInterval;
+    hold.next = now + controlRepeatInterval;
     changeSize(hold.axis, hold.amount);
   }
 }
@@ -2394,6 +2396,7 @@ function syncPlaytestTools() {
   if (wasHidden !== playtestPanel.hidden && playtestPanel.hasAttribute('data-docked')) fitRoomView();
   tasToolsToggle.setAttribute('aria-expanded', String(!playtestPanel.hidden));
   tasToolsToggle.toggleAttribute('data-paused', Boolean(playtest?.paused));
+  if (playtestPanel.hidden || state.choices) stepHold = null;
   if (playtestPanel.hidden) return;
   const pauseText = playtest.paused ? 'Resume' : 'Pause';
   if (playtestPause.textContent !== pauseText) playtestPause.textContent = pauseText;
@@ -2421,6 +2424,7 @@ function markAssisted() {
 function setPlaytestPaused(paused) {
   playtest.paused = paused;
   if (paused) markAssisted();
+  else stepHold = null;
   accumulator = 0;
   syncPlaytestTools();
 }
@@ -2430,12 +2434,13 @@ function togglePlaytestPause() {
 }
 
 function advancePlaytestFrame() {
-  if (!playtest || playback || state.finished || state.choices || settings.open || customLibrary.open || document.hidden) return;
+  if (!playtest || playback || state.finished || state.choices || settings.open || customLibrary.open || document.hidden) return false;
   setPlaytestPaused(true);
   beginAttempt();
   const movement = Number(playtestDirection.value) || movementForFrame();
   simulateFrame(performance.now(), movement);
   syncPlaytestTools();
+  return true;
 }
 
 tasToolsToggle.addEventListener('click', event => {
@@ -2478,7 +2483,21 @@ playtestPanel.addEventListener('lostpointercapture', event => {
   playtestPanel.removeAttribute('data-dragging');
 });
 playtestPause.addEventListener('click', togglePlaytestPause);
-playtestStep.addEventListener('click', advancePlaytestFrame);
+playtestStep.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || stepHold || playtestStep.disabled) return;
+  event.preventDefault();
+  playtestStep.setPointerCapture(event.pointerId);
+  stepHold = { pointer: event.pointerId, next: performance.now() + controlHoldDelay };
+  if (!advancePlaytestFrame()) stepHold = null;
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  playtestStep.addEventListener(type, event => {
+    if (stepHold?.pointer === event.pointerId) stepHold = null;
+  });
+}
+playtestStep.addEventListener('click', event => {
+  if (event.detail === 0) advancePlaytestFrame();
+});
 playtestSpeed.addEventListener('change', () => {
   playtest.speed = Number(playtestSpeed.value);
   if (playtest.speed !== 1) markAssisted();
@@ -2580,6 +2599,10 @@ function frame(now) {
     return;
   }
   checkRunDeadline(now);
+  if (stepHold && now >= stepHold.next) {
+    stepHold.next = now + controlRepeatInterval;
+    if (!advancePlaytestFrame()) stepHold = null;
+  }
   if (!playtest?.paused) repeatResize(playtest ? controlTime() : now);
   while (accumulator >= replayStep) {
     accumulator -= replayStep;
