@@ -128,6 +128,7 @@ let messageUntil = 0;
 let hazardFlash = 0;
 let exitTransition = null;
 const exitAnimationTime = 780;
+const exitResultsDelay = 1400;
 let attemptStarted = null;
 let settingsOpenedAt = null;
 let bestTime = null;
@@ -2236,7 +2237,8 @@ function startExitTransition(now) {
       element('#next').textContent = customKey ? 'Back to editor' : finalLevel ? 'Play again' : 'Next level →';
     }
   }
-  exitTransition = { start: now, duration: reducedMotion.matches ? 180 : exitAnimationTime, nextSection, done: false };
+  const duration = nextSection === null ? exitResultsDelay : reducedMotion.matches ? 180 : exitAnimationTime;
+  exitTransition = { start: now, duration, nextSection, done: false };
   header.inert = true;
   gameLayout.inert = true;
   playCue('exit');
