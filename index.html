@@ -42,19 +42,21 @@
             <button data-choice="top" aria-label="Stay on top" title="Stay on top"><span aria-hidden="true">↑</span></button>
             <button data-choice="below" aria-label="Drop below" title="Drop below"><span aria-hidden="true">↓</span></button>
           </div>
-          <section id="playtest-tools" aria-label="Playtest tools" hidden>
-            <div class="playtest-actions">
-              <button id="playtest-pause" type="button" title="Pause or resume (P)">Pause</button>
-              <button id="playtest-step" type="button" title="Advance one physics frame (.)">Advance frame</button>
-              <label>Speed <select id="playtest-speed"><option value="1">Full</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select></label>
-              <label>Hitboxes <select id="playtest-hitboxes"><option value="off">Off</option><option value="active">Active</option><option value="compare">Compare</option></select></label>
-            </div>
-            <div id="playtest-step-controls" class="playtest-actions" hidden>
-              <label>Step direction <select id="playtest-direction"><option value="0">Held controls</option><option value="-1">Left</option><option value="1">Right</option></select></label>
-              <button id="playtest-jump" type="button" aria-pressed="false">Jump next frame</button>
-            </div>
-            <output id="playtest-readout" title="The physics advances in 120 steps per second."></output>
-          </section>
+        </section>
+        <section id="playtest-tools" aria-label="Playtest tools" hidden>
+          <div class="playtest-actions">
+            <span class="playtest-grip" aria-hidden="true"></span>
+            <button id="playtest-dock" type="button" title="Dock TAS tools below the playfield">Dock</button>
+            <button id="playtest-pause" type="button" title="Pause or resume (P)">Pause</button>
+            <button id="playtest-step" type="button" title="Advance one physics frame (.)">Step</button>
+            <label>Speed <select id="playtest-speed"><option value="1">Full</option><option value="0.5">Half</option><option value="0.25">Quarter</option></select></label>
+            <label>Hitboxes <select id="playtest-hitboxes"><option value="off">Off</option><option value="active">Active</option><option value="compare">Compare</option></select></label>
+          </div>
+          <div id="playtest-step-controls" class="playtest-actions" hidden>
+            <select id="playtest-direction" aria-label="Step direction"><option value="0">Held controls</option><option value="-1">Left</option><option value="1">Right</option></select>
+            <button id="playtest-jump" type="button" aria-pressed="false" title="Jump next frame" aria-label="Jump next frame">Jump</button>
+          </div>
+          <output id="playtest-readout" title="The physics advances in 120 steps per second."></output>
         </section>
       </div>
       <div class="controls">

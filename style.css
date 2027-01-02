@@ -41,6 +41,7 @@ button:disabled { opacity: .45; cursor: default; }
 }
 .build-notice span { padding: 0 4px; }
 #settings .build-notice:not([hidden]) { position: static; transform: none; width: 100%; max-width: 100%; }
+.stage-slot { position: relative; min-height: 0; }
 .stage { position: relative; border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; }
 canvas { display: block; width: 100%; height: auto; touch-action: none; }
 .controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 5px 0 0; }
@@ -301,16 +302,37 @@ main[hidden], #level-editor[hidden] { display: none; }
 #tas-tools-toggle { position: absolute; z-index: 3; top: 8px; right: 8px; min-height: 32px; padding: 3px 8px; font-size: 12px; }
 #tas-tools-toggle[data-paused] { border-color: var(--accent); color: var(--accent); }
 #playtest-tools:not([hidden]) {
-  position: absolute; z-index: 3; top: 44px; right: 8px; width: min(355px, calc(100% - 16px));
-  max-height: calc(100% - 52px); overflow: auto; padding: 6px; display: grid; gap: 4px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; padding: 3px;
   background: var(--panel); border: 1px solid var(--edge); border-radius: 8px;
-  touch-action: pan-y;
 }
-.playtest-actions:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.playtest-actions label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
-.playtest-actions :is(button, select) { min-height: 32px; padding: 3px 7px; font-size: 12px; }
+#playtest-tools:not([data-docked]) {
+  position: absolute; z-index: 3; top: 44px; right: 4px; width: max-content;
+  max-width: calc(100% - 8px); max-height: calc(100% - 48px); overflow: auto;
+  flex-direction: column; align-items: flex-start; flex-wrap: nowrap; cursor: grab; touch-action: none;
+}
+#playtest-tools[data-positioned]:not([data-docked]) {
+  left: calc(4px + (100% - 8px) * var(--tas-x)); right: auto;
+  top: calc(4px + (100% - 8px) * var(--tas-y));
+  transform: translate(calc(-100% * var(--tas-x)), calc(-100% * var(--tas-y)));
+}
+#playtest-tools[data-dragging]:not([data-docked]) { cursor: grabbing; }
+.stage-slot:has(> #playtest-tools[data-docked]:not([hidden])) {
+  display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 4px;
+}
+main:not([data-landscape]) .stage-slot:has(> #playtest-tools[data-docked]:not([hidden])) {
+  aspect-ratio: var(--room-aspect, 972 / 450);
+}
+.stage-slot:has(> #playtest-tools[data-docked]:not([hidden])) canvas { width: 100%; height: 100%; }
+.playtest-actions:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; }
+.playtest-grip {
+  width: 8px; height: 16px; opacity: .65; margin-inline: 2px;
+  background: radial-gradient(circle, var(--muted) 1px, transparent 1px) 0 0 / 4px 4px;
+}
+[data-docked] .playtest-grip { display: none; }
+.playtest-actions label { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); font-size: 11px; }
+.playtest-actions :is(button, select) { min-height: 30px; padding: 2px 5px; font-size: 12px; }
 .playtest-actions button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
-#playtest-readout { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+#playtest-readout { padding-inline: 3px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 #replay-view:not([hidden]), #tas-view:not([hidden]), #tas-records:not([hidden]) { display: grid; gap: 6px; }
 #replay-view:not([hidden]) { padding-top: 5px; }
 .replay-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

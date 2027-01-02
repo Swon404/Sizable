@@ -29,6 +29,7 @@ const finishWatchBest = element('#finish-watch-best');
 const iphonePreview = element('#iphone-preview');
 const header = element('header');
 const gameLayout = element('.game-layout');
+const stageSlot = element('.stage-slot');
 const hint = element('#hint');
 const choices = element('#choices');
 const complete = element('#complete');
@@ -62,6 +63,7 @@ try { if (localStorage.getItem(hitboxPreference) === 'forgiving') globalHitboxes
 catch { /* Keep the original hitboxes when storage is unavailable. */ }
 const hitboxOverlay = element('#hitbox-overlay');
 const playtestPanel = element('#playtest-tools');
+const playtestDock = element('#playtest-dock');
 const playtestStepControls = element('#playtest-step-controls');
 const playtestPause = element('#playtest-pause');
 const playtestStep = element('#playtest-step');
@@ -113,6 +115,7 @@ const palettes = {
 let state = start(0);
 let playtest = null;
 let toolsExpanded = false;
+let tasDrag = null;
 let accumulator = 0;
 let tasEnabled = false;
 try { tasEnabled = localStorage.getItem('sizable-tas-mode') === 'on'; } catch { /* Use the default for this session. */ }
@@ -368,9 +371,11 @@ function updateLandscape() {
 
 function fitRoomView() {
   const landscape = playSurface.hasAttribute('data-landscape');
+  const docked = playtestPanel.matches('[data-docked]:not([hidden])');
+  if (docked && !landscape) stageSlot.style.setProperty('--room-aspect', state.width + ' / ' + roomHeight);
   const resolution = Math.min(window.devicePixelRatio || 1, 2);
-  const width = landscape ? Math.round(canvas.clientWidth * resolution) : state.width;
-  const height = landscape ? Math.round(canvas.clientHeight * resolution) : roomHeight;
+  const width = landscape || docked ? Math.round(canvas.clientWidth * resolution) : state.width;
+  const height = landscape || docked ? Math.round(canvas.clientHeight * resolution) : roomHeight;
   if (!width || !height) return;
   if (canvas.width !== width) canvas.width = width;
   if (canvas.height !== height) canvas.height = height;
@@ -2384,7 +2389,9 @@ function controlTime() {
 
 function syncPlaytestTools() {
   tasToolsToggle.hidden = !playtest || Boolean(playback) || state.finished;
+  const wasHidden = playtestPanel.hidden;
   playtestPanel.hidden = tasToolsToggle.hidden || !toolsExpanded;
+  if (wasHidden !== playtestPanel.hidden && playtestPanel.hasAttribute('data-docked')) fitRoomView();
   tasToolsToggle.setAttribute('aria-expanded', String(!playtestPanel.hidden));
   tasToolsToggle.toggleAttribute('data-paused', Boolean(playtest?.paused));
   if (playtestPanel.hidden) return;
@@ -2431,9 +2438,44 @@ function advancePlaytestFrame() {
   syncPlaytestTools();
 }
 
-tasToolsToggle.addEventListener('click', () => {
+tasToolsToggle.addEventListener('click', event => {
   toolsExpanded = !toolsExpanded;
   syncPlaytestTools();
+  if (event.detail) tasToolsToggle.blur();
+});
+playtestDock.addEventListener('click', () => {
+  const docked = playtestPanel.toggleAttribute('data-docked');
+  playtestDock.textContent = docked ? 'Float' : 'Dock';
+  playtestDock.title = docked ? 'Float TAS tools over the playfield' : 'Dock TAS tools below the playfield';
+  fitRoomView();
+});
+playtestPanel.addEventListener('click', event => {
+  if (event.detail && event.target instanceof HTMLButtonElement) event.target.blur();
+});
+playtestPanel.addEventListener('pointerdown', event => {
+  if (tasDrag || event.button !== 0 || playtestPanel.hasAttribute('data-docked') ||
+      event.target.closest('button, select, label')) return;
+  const panel = playtestPanel.getBoundingClientRect();
+  tasDrag = { id: event.pointerId, x: event.clientX - panel.left, y: event.clientY - panel.top };
+  playtestPanel.setPointerCapture(event.pointerId);
+  playtestPanel.setAttribute('data-dragging', '');
+});
+playtestPanel.addEventListener('pointermove', event => {
+  if (tasDrag?.id !== event.pointerId || playtestPanel.hidden || playtestPanel.hasAttribute('data-docked')) return;
+  const slot = stageSlot.getBoundingClientRect();
+  const panel = playtestPanel.getBoundingClientRect();
+  const scale = slot.width / stageSlot.clientWidth;
+  const inset = 4 * scale;
+  const x = (event.clientX - tasDrag.x - slot.left - inset) / Math.max(1, slot.width - panel.width - inset * 2);
+  const y = (event.clientY - tasDrag.y - slot.top - inset) / Math.max(1, slot.height - panel.height - inset * 2);
+  playtestPanel.style.setProperty('--tas-x', Math.max(0, Math.min(1, x)));
+  playtestPanel.style.setProperty('--tas-y', Math.max(0, Math.min(1, y)));
+  playtestPanel.setAttribute('data-positioned', '');
+});
+playtestPanel.addEventListener('lostpointercapture', event => {
+  if (tasDrag?.id !== event.pointerId) return;
+  tasDrag = null;
+  playtestPanel.removeAttribute('data-dragging');
 });
 playtestPause.addEventListener('click', togglePlaytestPause);
 playtestStep.addEventListener('click', advancePlaytestFrame);
