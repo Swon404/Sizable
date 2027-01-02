@@ -8,7 +8,30 @@ main, main * { -webkit-touch-callout: none; -webkit-user-select: none; user-sele
 header, .movement { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 header { padding-bottom: 6px; }
 h1 { margin: 0 8px 0 0; letter-spacing: -.05em; font-size: clamp(27px, 5vw, 45px); }
-h1::before { content: '▦'; color: var(--accent); margin-right: .25em; }
+.editor-header h1::before { content: '▦'; color: var(--accent); margin-right: .25em; }
+.sizable-icon {
+  position: relative; display: inline-block; width: .78em; height: .78em;
+  margin-right: .24em; vertical-align: -.02em;
+  background: #08e4ef; border: 1px solid #b5fcff; border-radius: 2px;
+  box-shadow: 0 0 .3em #08e4ef66; color: #061329;
+}
+[data-theme="light"] .sizable-icon {
+  background: #087f88; border-color: #053a4b; box-shadow: none; color: #052b3a;
+}
+.sizable-icon > span {
+  position: absolute; top: 50%; left: 32%; transform: translate(-50%, -50%);
+  width: 18%; height: 35%; border-radius: 999px; background: currentColor;
+}
+.sizable-icon > span + span { left: 68%; }
+.sizable-icon > span::after {
+  content: ''; position: absolute; top: 17%; left: 18%; width: 45%;
+  aspect-ratio: 1; border-radius: 50%; background: #e6fbff;
+}
+.sizable-icon[data-blinking] > span {
+  height: 16%; background: transparent; border: max(1px, .045em) solid currentColor;
+  border-bottom: 0; border-radius: 100% 100% 0 0;
+}
+.sizable-icon[data-blinking] > span::after { display: none; }
 #settings-toggle { margin-left: auto; }
 .play-actions { display: flex; gap: 5px; flex-wrap: wrap; }
 .play-actions button { white-space: nowrap; }

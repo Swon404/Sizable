@@ -28,6 +28,7 @@ const finishWatchLast = element('#finish-watch-last');
 const finishWatchBest = element('#finish-watch-best');
 const iphonePreview = element('#iphone-preview');
 const header = element('header');
+const sizableIcon = element('.sizable-icon');
 const gameLayout = element('.game-layout');
 const stageSlot = element('.stage-slot');
 const hint = element('#hint');
@@ -109,8 +110,8 @@ for (const index of rooms.keys()) {
   levelList.append(button);
 }
 const palettes = {
-  neon: { background: '#080c1d', grid: '#182040', tile: '#354166', edge: '#6877a8', shade: '#232e4d', player: '#08e4ef', playerEdge: '#b5fcff', red: '#ff4165', flag: '#68ffc1', special: '#ffbe52', specialShade: '#7e4c19', glow: 13 },
-  light: { background: '#fcf5e9', grid: '#e7dcc9', tile: '#68748c', edge: '#9da9bc', shade: '#505c73', player: '#087f88', playerEdge: '#053a4b', red: '#c83249', flag: '#146a4c', special: '#eeb449', specialShade: '#7d5017', glow: 0 },
+  neon: { background: '#080c1d', grid: '#182040', tile: '#354166', edge: '#6877a8', shade: '#232e4d', player: '#08e4ef', playerEdge: '#b5fcff', playerInk: '#061329', red: '#ff4165', flag: '#68ffc1', special: '#ffbe52', specialShade: '#7e4c19', glow: 13 },
+  light: { background: '#fcf5e9', grid: '#e7dcc9', tile: '#68748c', edge: '#9da9bc', shade: '#505c73', player: '#087f88', playerEdge: '#053a4b', playerInk: '#052b3a', red: '#c83249', flag: '#146a4c', special: '#eeb449', specialShade: '#7d5017', glow: 0 },
 };
 
 let state = start(0);
@@ -1516,6 +1517,38 @@ function drawBox({ x, y, w, h }, color, edge = color, glow = 0) {
   ctx.restore();
 }
 
+function drawPlayer(player, now) {
+  drawBox(player, palette.player, state.rocket ? palette.special : palette.playerEdge, palette.glow);
+  const blinking = !reducedMotion.matches && now % 4400 >= 4260;
+  sizableIcon.toggleAttribute('data-blinking', blinking);
+
+  const { x, y, w, h } = player;
+  const eyeScale = Math.min(1, w / 24, h / 24);
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.scale(eyeScale, eyeScale);
+  ctx.lineWidth = 1.7;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = palette.playerInk;
+  for (const eye of [-6, 6]) {
+    ctx.beginPath();
+    if (blinking) {
+      ctx.moveTo(eye - 2.5, 0.6);
+      ctx.quadraticCurveTo(eye, -3, eye + 2.5, 0.6);
+      ctx.stroke();
+    } else {
+      ctx.roundRect(eye - 2.75, -4.75, 5.5, 9.5, 2.75);
+      ctx.fillStyle = palette.playerInk;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(eye - 0.5, -2.1, 1.15, 0, Math.PI * 2);
+      ctx.fillStyle = '#e6fbff';
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 function drawCellSeams(block, opacity) {
   ctx.save();
   ctx.globalAlpha *= opacity;
@@ -2369,7 +2402,7 @@ function draw(now) {
   if (!state.finishDestroyed) drawFinishFlag(room.flag);
   if (state.choices?.[preview]) drawGhost(state.choices[preview]);
   drawRaceGhost(now);
-  drawBox(player, palette.player, state.rocket ? palette.special : palette.playerEdge, palette.glow);
+  drawPlayer(player, now);
   const clue = room.circuit?.clues.find(({ x, y }) => Math.abs(player.x + player.w / 2 - x) <= 42 &&
     (y === undefined || Math.abs(player.y + player.h - y - 27) <= 54));
   const message = !state.finished && !state.choices ? clue?.text ?? '' : '';
