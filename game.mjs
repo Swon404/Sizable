@@ -78,6 +78,7 @@ const tasView = element('#tas-view');
 const tasPause = element('#tas-pause');
 const tasBack = element('#tas-back');
 const tasForward = element('#tas-forward');
+const tasForwardTen = element('#tas-forward-ten');
 const tasSeek = element('#tas-seek');
 const tasInputs = element('#tas-inputs');
 let backgroundStartedAt = null;
@@ -1142,7 +1143,7 @@ document.addEventListener('touchend', event => {
   event.preventDefault();
   // Movement and resizing are driven by pointer events. Menu buttons still need a click.
   const button = event.target.closest?.('button');
-  if (button && !button.matches('[data-hold], [data-resize], #jump, #playtest-step, #playtest-undo, #tas-back, #tas-forward')) button.click();
+  if (button && !button.matches('[data-hold], [data-resize], #jump, #playtest-step, #playtest-undo, #tas-back, #tas-forward, #tas-forward-ten')) button.click();
 }, { capture: true, passive: false });
 document.addEventListener('pointerdown', event => {
   if (!levelList.hidden && !event.target.closest('.level-picker')) setPicker(false);
@@ -1269,6 +1270,7 @@ function drawReplayView(now) {
     tasPause.textContent = playback.reviewFrame === null ? 'Pause' : frame === playback.tape.duration ? 'Replay' : 'Resume';
     tasBack.disabled = frame === 0;
     tasForward.disabled = frame === playback.tape.duration;
+    tasForwardTen.disabled = tasForward.disabled;
     const entry = playback.tape.events[playback.cursor - 1];
     tasInputs.value = 'Frame ' + frame + ' / ' + playback.tape.duration + ' · ' +
       (entry?.[0] === frame ? replayInputText(entry[1]) : 'No input');
@@ -2703,7 +2705,7 @@ playtestPanel.addEventListener('lostpointercapture', event => {
 playtestPause.addEventListener('click', togglePlaytestPause);
 for (const [button, action] of [
   [playtestStep, advancePlaytestFrame], [playtestUndo, undoPlaytestStep],
-  [tasBack, () => stepTasReplay(-1)], [tasForward, () => stepTasReplay(1)],
+  [tasBack, () => stepTasReplay(-1)], [tasForward, () => stepTasReplay(1)], [tasForwardTen, () => stepTasReplay(10)],
 ]) {
   button.addEventListener('pointerdown', event => {
     if (event.button !== 0 || frameHold || button.disabled) return;
