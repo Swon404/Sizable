@@ -18,6 +18,9 @@ h1::before { content: '▦'; color: var(--accent); margin-right: .25em; }
 [data-landscape] .header-action { width: 36px; }
 #settings-options:not([hidden]) { display: grid; gap: 6px; }
 .time-panel { display: grid; line-height: 1; white-space: nowrap; font-size: 13px; color: var(--muted); }
+.time-panel :is(.current-time, .personal-best) { grid-area: 1 / 1; }
+.time-panel:not([data-attempt-started]) .current-time,
+.time-panel[data-attempt-started] .personal-best { visibility: hidden; }
 .time-panel span span, #finish-time { font-variant-numeric: tabular-nums; color: var(--text); }
 #ghost-target, #race-result { color: var(--accent); }
 #run-time { display: inline-block; min-width: 7ch; }

@@ -32,6 +32,7 @@ const gameLayout = element('.game-layout');
 const hint = element('#hint');
 const choices = element('#choices');
 const complete = element('#complete');
+const timePanel = element('.time-panel');
 const runClock = element('#run-time');
 const gateCountdown = element('#gate-countdown');
 const challengeHud = element('#challenge-hud');
@@ -246,6 +247,7 @@ function readBestReplay(category = recordCategory()) {
 function beginAttempt() {
   if (!state.finished && !settings.open && !customLibrary.open && !document.hidden && attemptStarted === null) {
     attemptStarted = performance.now();
+    timePanel.setAttribute('data-attempt-started', '');
     captureGhost(attemptStarted);
     captureTasGhost();
   }
@@ -482,6 +484,7 @@ function preparePlayView() {
   if (raceGhost) element('#ghost-time').textContent = recordDisplay(raceGhost.time, raceGhost.category);
   bestTime = readBest(state.level, recordCategory());
   showBest();
+  timePanel.toggleAttribute('data-attempt-started', attemptStarted !== null);
   updateRunClock(performance.now());
   updateGateCountdown();
   setPicker(false);
