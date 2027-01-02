@@ -126,7 +126,8 @@ let jump = false;
 let preview = '';
 let messageUntil = 0;
 let hazardFlash = 0;
-let celebration = null;
+let exitTransition = null;
+const exitAnimationTime = 780;
 let attemptStarted = null;
 let settingsOpenedAt = null;
 let bestTime = null;
@@ -229,7 +230,7 @@ function sampleGhost(samples, time, final) {
 
 function activeAttemptMilliseconds(now) {
   if (playtest?.assisted) return tasMilliseconds(playtest.frames);
-  return attemptStarted === null ? 0 : Math.max(0, (settingsOpenedAt ?? backgroundStartedAt ?? now) - attemptStarted);
+  return attemptStarted === null ? 0 : Math.max(0, (exitTransition?.start ?? settingsOpenedAt ?? backgroundStartedAt ?? now) - attemptStarted);
 }
 
 function captureReplayAction(action, now = performance.now(), countForTas = true) {
@@ -501,11 +502,12 @@ function preparePlayView() {
   updateLevelLabel();
   complete.hidden = true;
   complete.removeAttribute('data-campaign-run');
+  complete.removeAttribute('data-portal-clear');
   runSplits.hidden = true;
   runExit.hidden = true;
   header.inert = false;
   gameLayout.inert = false;
-  celebration = null;
+  exitTransition = null;
   choices.hidden = true;
   preview = '';
   fitRoomView();
@@ -1263,17 +1265,17 @@ function drawReplayView(now) {
   }
   const text = playback.label + ' · ' + formatTime(Math.floor(elapsed / 10));
   if (replayClock.textContent !== text) replayClock.textContent = text;
-  const live = { state, raceGhost, celebration, hazardFlash };
+  const live = { state, raceGhost, exitTransition, hazardFlash };
   state = playback.state;
   raceGhost = null;
-  celebration = null;
+  exitTransition = null;
   hazardFlash = 0;
   try {
     fitRoomView();
     updateGateCountdown();
     draw(now);
   } finally {
-    ({ state, raceGhost, celebration, hazardFlash } = live);
+    ({ state, raceGhost, exitTransition, hazardFlash } = live);
   }
 }
 
@@ -1497,7 +1499,7 @@ document.addEventListener('visibilitychange', () => {
     return;
   }
   if (document.hidden) {
-    backgroundStartedAt = settings.open || customLibrary.open ? null : performance.now();
+    backgroundStartedAt = exitTransition || settings.open || customLibrary.open ? null : performance.now();
     clearHeldControls();
   } else if (backgroundStartedAt !== null) {
     if (attemptStarted !== null) attemptStarted += performance.now() - backgroundStartedAt;
@@ -1517,11 +1519,8 @@ function drawBox({ x, y, w, h }, color, edge = color, glow = 0) {
   ctx.restore();
 }
 
-function drawPlayer(player, now) {
+function drawPlayer(player, blinking) {
   drawBox(player, palette.player, state.rocket ? palette.special : palette.playerEdge, palette.glow);
-  const blinking = !reducedMotion.matches && now % 4400 >= 4260;
-  sizableIcon.toggleAttribute('data-blinking', blinking);
-
   const { x, y, w, h } = player;
   const eyeScale = Math.min(1, w / 24, h / 24);
   ctx.save();
@@ -2217,99 +2216,146 @@ function drawRoomObjects(room) {
   if (room.burner) drawBurner(room.burner);
 }
 
-function startCelebration(now) {
-  resizeHolds.clear();
-  recordFinish(now);
-  const { flag } = state.room;
-  const { customKey, name } = state.level;
-  if (customKey && !playtest?.assisted) onPlaytestClear?.();
-  const finalRoom = !customKey && state.index === rooms.length - 1;
-  celebration = {
-    start: now,
-    x: flag.x + 13,
-    y: flag.y + 9,
-    particles: Array.from({ length: 30 }, (_, index) => {
-      const angle = Math.PI * 2 * index / 30;
-      const speed = 52 + (index * 59 % 130);
-      return { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 35, size: 3 + index % 4, color: index % 3 };
-    }),
-  };
-  if (challenge) {
-    const time = Math.max(1, elapsedTime(now));
-    endRunAttempt(challenge, time, true, Date.now(), challenge.tas ? playtest.frames : time);
-    showRunFinish();
-    return;
+function startExitTransition(now) {
+  const { sections, customKey, name } = state.level;
+  const nextSection = state.section + 1 < (sections?.length ?? 0) ? state.section + 1 : null;
+  clearHeldControls();
+  if (nextSection !== null) {
+    captureReplayAction(replayActions.nextRoom, now);
+  } else {
+    recordFinish(now);
+    if (customKey && !playtest?.assisted) onPlaytestClear?.();
+    if (challenge) {
+      const time = Math.max(1, elapsedTime(now));
+      endRunAttempt(challenge, time, true, Date.now(), challenge.tas ? playtest.frames : time);
+    } else {
+      const finalLevel = !customKey && state.index === rooms.length - 1;
+      element('#retry').hidden = false;
+      element('#finish-level').textContent = customKey ? name : levelTitle(state.index);
+      element('#result').textContent = finalLevel ? 'All rooms cleared' : 'Level cleared!';
+      element('#next').textContent = customKey ? 'Back to editor' : finalLevel ? 'Play again' : 'Next level →';
+    }
   }
-  element('#retry').hidden = false;
-  element('#finish-level').textContent = customKey ? name : levelTitle(state.index);
-  element('#result').textContent = finalRoom ? 'All rooms cleared' : 'Level cleared!';
-  element('#next').textContent = customKey ? 'Back to editor' : finalRoom ? 'Play again' : 'Next level →';
-  showFinishPanel();
+  exitTransition = { start: now, duration: reducedMotion.matches ? 180 : exitAnimationTime, nextSection, done: false };
+  header.inert = true;
+  gameLayout.inert = true;
 }
 
-function drawCelebration(now) {
-  if (!celebration || reducedMotion.matches) return;
-  const { start, x, y, particles } = celebration;
-  const time = (now - start) / 1000;
-  if (time > 1) return;
-  const colors = [palette.flag, palette.player, palette.special];
+function completeExitTransition(now) {
+  if (!exitTransition || exitTransition.done || now - exitTransition.start < exitTransition.duration) return;
+  const { start: startedAt, nextSection } = exitTransition;
+  if (nextSection !== null) {
+    if (attemptStarted !== null) attemptStarted += now - startedAt;
+    exitTransition = null;
+    if (checkRunDeadline(now)) return;
+    state = start(state.index, nextSection, state.level);
+    header.inert = false;
+    gameLayout.inert = false;
+    fitRoomView();
+    updateLevelLabel();
+    captureGhost(now, true);
+    captureTasGhost(true);
+    report((state.level.sectionLabel ?? 'Room') + ' cleared. ' + state.room.name + '.');
+    return;
+  }
+  exitTransition.done = true;
+  complete.setAttribute('data-portal-clear', '');
+  if (challenge) showRunFinish();
+  else showFinishPanel();
+}
+
+function drawExitPortal({ x, y, w, h }, now) {
+  const locked = finishKeyNeeded(state);
+  const color = locked ? palette.edge : palette.flag;
+  const pulse = !locked && !reducedMotion.matches ? 0.5 + 0.5 * Math.sin(now / 210) : 0.5;
+  const rx = Math.max(1, w * 0.35);
+  const ry = Math.max(1, h * 0.46);
   ctx.save();
-  ctx.globalAlpha = 1 - time;
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fillStyle = palette.shade;
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = locked ? 0 : palette.glow * (0.6 + pulse * 0.5);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 0.45 + pulse * 0.25;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx * 0.7, ry * 0.78, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+  if (locked) {
+    ctx.strokeStyle = palette.playerEdge;
+    ctx.beginPath();
+    ctx.arc(0, -2, 4, Math.PI, 0);
+    ctx.stroke();
+    drawBox({ x: -5, y: -2, w: 10, h: 7 }, palette.edge, palette.playerEdge);
+  } else {
+    // The inner arcs give the exit a recognizable swirl, unlike paired teleporters.
+    const angle = reducedMotion.matches ? 0.5 : now / 225;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * 0.41, ry * 0.51, 0, angle, angle + Math.PI * 1.4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * 0.18, ry * 0.23, 0, angle + Math.PI, angle + Math.PI * 2.4);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawExitingPlayer(player, flag, now, blinking) {
+  if (!exitTransition) {
+    drawPlayer(player, blinking);
+    return;
+  }
+  if (exitTransition.done) return;
+  if (reducedMotion.matches) {
+    drawPlayer(player, blinking);
+    return;
+  }
+  const elapsed = now - exitTransition.start;
+  const progress = Math.max(0, Math.min(1, elapsed / 570));
+  const travel = progress * progress * (3 - 2 * progress);
+  const cx = flag.x + flag.w / 2;
+  const cy = flag.y + flag.h / 2;
+  if (progress < 1) {
+    const px = player.x + player.w / 2;
+    const py = player.y + player.h / 2;
+    const shrink = 1 - travel * 0.93;
+    ctx.save();
+    ctx.translate(px + (cx - px) * travel, py + (cy - py) * travel - Math.sin(progress * Math.PI) * 8 * state.gravityDir);
+    ctx.scale(shrink, shrink);
+    ctx.globalAlpha = Math.min(1, (1 - progress) * 4);
+    drawPlayer({ x: -player.w / 2, y: -player.h / 2, w: player.w, h: player.h }, blinking);
+    ctx.restore();
+  }
+
+  const burst = (elapsed - 440) / 340;
+  if (burst < 0 || burst >= 1) return;
+  ctx.save();
+  ctx.globalAlpha = (1 - burst) * 0.85;
   ctx.strokeStyle = palette.flag;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(x, y, 9 + time * 100, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 8 + burst * 32, 0, Math.PI * 2);
   ctx.stroke();
-  for (const particle of particles) {
-    ctx.fillStyle = colors[particle.color];
-    const dx = particle.vx * time;
-    const dy = particle.vy * time + 113 * time ** 2;
-    ctx.fillRect(x + dx, y + dy, particle.size, particle.size);
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4;
+    const radius = 9 + burst * (23 + (i % 3) * 5);
+    ctx.fillStyle = i % 2 ? palette.playerEdge : palette.flag;
+    ctx.fillRect(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius, 2, 2);
   }
   ctx.restore();
-}
-
-function drawFinishFlag(flag) {
-  const { x, y, h } = flag;
-  const finishLocked = finishKeyNeeded(state);
-  ctx.save();
-  if (y === cell) {
-    ctx.translate(0, 2 * y + h);
-    ctx.scale(1, -1);
-  }
-  drawBox({ x, y, w: 4, h }, palette.edge, palette.playerEdge);
-  ctx.beginPath();
-  ctx.moveTo(x + 4, y + 1);
-  ctx.lineTo(x + 31, y + 8);
-  ctx.lineTo(x + 4, y + 19);
-  ctx.closePath();
-  ctx.clip();
-  ctx.fillStyle = finishLocked ? palette.edge : palette.flag;
-  ctx.fillRect(x + 4, y, 27, 19);
-  ctx.fillStyle = palette.shade;
-  ctx.globalAlpha = 0.45;
-  for (let column = 0; column < 5; column++) {
-    for (let row = column % 2; row < 4; row += 2) {
-      ctx.fillRect(x + 4 + column * 6, y + row * 5, 6, 5);
-    }
-  }
-  ctx.restore();
-  if (finishLocked) {
-    const cx = x + 22;
-    const cy = y + h / 2;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy - 3, 4, Math.PI, 0);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#a5ffda';
-    ctx.stroke();
-    drawBox({ x: cx - 6, y: cy - 3, w: 12, h: 9 }, '#195541', '#a5ffda');
-    ctx.restore();
-  }
 }
 
 function draw(now) {
   const { room, player, width } = state;
+  const blinking = !reducedMotion.matches && now % 4400 >= 4260;
+  sizableIcon.toggleAttribute('data-blinking', blinking);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = palette.background;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -2399,10 +2445,10 @@ function draw(now) {
     ctx.textAlign = 'center';
     ctx.fillText('»', gate.x + gate.w / 2, gate.y + gate.h - 7);
   }
-  if (!state.finishDestroyed) drawFinishFlag(room.flag);
+  if (!state.finishDestroyed) drawExitPortal(room.flag, now);
   if (state.choices?.[preview]) drawGhost(state.choices[preview]);
   drawRaceGhost(now);
-  drawPlayer(player, now);
+  drawExitingPlayer(player, room.flag, now, blinking);
   const clue = room.circuit?.clues.find(({ x, y }) => Math.abs(player.x + player.w / 2 - x) <= 42 &&
     (y === undefined || Math.abs(player.y + player.h - y - 27) <= 54));
   const message = !state.finished && !state.choices ? clue?.text ?? '' : '';
@@ -2417,7 +2463,6 @@ function draw(now) {
     ctx.restore();
   }
   drawHitboxOverlay(room);
-  drawCelebration(now);
 }
 
 let last = performance.now();
@@ -2656,21 +2701,7 @@ function simulateFrame(now, movement) {
     if (outcome !== 'fall') hazardFlash = 0.28;
     if (!state.finished) report(outcome === 'finishDestroyed' ? 'The finish was destroyed. Try again.' : 'Try again.');
   }
-  if (outcome === 'finish') {
-    const { sections, sectionLabel = 'Room' } = state.level;
-    if (sections && state.section + 1 < sections.length) {
-      captureReplayAction(replayActions.nextRoom, now);
-      state = start(state.index, state.section + 1, state.level);
-      clearHeldControls();
-      fitRoomView();
-      updateLevelLabel();
-      captureGhost(now, true);
-      captureTasGhost(true);
-      report(sectionLabel + ' cleared. ' + state.room.name + '.');
-    } else {
-      startCelebration(now);
-    }
-  }
+  if (outcome === 'finish') startExitTransition(now);
 }
 
 function checkRunDeadline(now) {
@@ -2702,7 +2733,8 @@ function frame(now) {
     requestAnimationFrame(frame);
     return;
   }
-  checkRunDeadline(now);
+  completeExitTransition(now);
+  if (!exitTransition || exitTransition.done) checkRunDeadline(now);
   if (frameHold && now >= frameHold.next) {
     frameHold.next = now + controlRepeatInterval;
     if (!frameHold.action()) frameHold = null;

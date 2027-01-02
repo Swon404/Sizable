@@ -152,7 +152,14 @@ canvas { display: block; width: 100%; height: auto; touch-action: none; }
 .settings-panel label:not([hidden]) { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .settings-panel select { min-width: 0; max-width: 100%; margin-left: auto; font-size: 16px; }
 .settings-panel input { width: 19px; height: 19px; accent-color: var(--accent); }
-.finish-emblem { display: block; width: clamp(16px, 4vw, 35px); aspect-ratio: 1; margin: 0 auto 3px; background: var(--accent); clip-path: polygon(12% 5%, 92% 26%, 25% 51%, 25% 95%, 12% 95%); }
+.finish-emblem {
+  position: relative; display: block; width: clamp(16px, 4vw, 35px); aspect-ratio: 4 / 5; margin: 0 auto 5px;
+  border: 2px solid var(--accent); border-radius: 50%; box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.finish-emblem::after {
+  position: absolute; inset: 22%; content: ''; border: 1px solid var(--accent); border-left-color: transparent; border-radius: 50%;
+}
+#complete[data-portal-clear]:not([hidden]), #complete[data-portal-clear] .finish-card { animation-delay: 0s; }
 #finish-level { margin: 0; color: var(--accent); font-size: clamp(10px, 1.9vw, 15px); }
 #result { margin: 0 0 clamp(3px, 1vw, 10px); font-size: clamp(17px, 4vw, 36px); line-height: 1.15; }
 #finish-time, #record-message, #previous-best, #race-result { margin: 0 0 5px; font-size: clamp(11px, 2.4vw, 15px); }

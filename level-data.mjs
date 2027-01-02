@@ -8,7 +8,7 @@ export const maxRooms = 12;
 export const circuitSymbols = ['◇', '○', '△', '□', '☆', '＋', '×', '⬡'];
 export const objects = {
   spawn: { label: 'Start', group: 'Room', color: '#08d9e7', size: [2, 2], marker: 'S', fixed: true },
-  flag: { label: 'Finish', group: 'Room', color: '#67ffc0', size: [2, 2], marker: 'F', fixed: true },
+  flag: { label: 'Exit portal', group: 'Room', color: '#67ffc0', size: [2, 2], marker: 'F', fixed: true },
   stone: { label: 'Stone', group: 'Terrain', color: '#52618a', size: [1, 1] },
   special: { label: 'Resize-through block', group: 'Terrain', color: '#ffc155', size: [2, 2], marker: '▨' },
   updraft: { label: 'Updraft', group: 'Terrain', color: '#83def9', size: [3, 10], marker: '⇈', lift: 1600 },
