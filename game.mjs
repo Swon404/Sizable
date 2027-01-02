@@ -125,7 +125,8 @@ let palette = palettes.neon;
 let jump = false;
 let preview = '';
 let messageUntil = 0;
-let hazardFlash = 0;
+let deathPop = null;
+const deathPopTime = 340;
 let exitTransition = null;
 const exitAnimationTime = 780;
 const exitResultsDelay = 1400;
@@ -231,7 +232,7 @@ function sampleGhost(samples, time, final) {
 
 function activeAttemptMilliseconds(now) {
   if (playtest?.assisted) return tasMilliseconds(playtest.frames);
-  return attemptStarted === null ? 0 : Math.max(0, (exitTransition?.start ?? settingsOpenedAt ?? backgroundStartedAt ?? now) - attemptStarted);
+  return attemptStarted === null ? 0 : Math.max(0, (deathPop?.start ?? exitTransition?.start ?? settingsOpenedAt ?? backgroundStartedAt ?? now) - attemptStarted);
 }
 
 function captureReplayAction(action, now = performance.now(), countForTas = true) {
@@ -508,6 +509,7 @@ function preparePlayView() {
   runExit.hidden = true;
   header.inert = false;
   gameLayout.inert = false;
+  deathPop = null;
   exitTransition = null;
   choices.hidden = true;
   preview = '';
@@ -1067,10 +1069,10 @@ function showFinishPanel() {
   element('#next').focus({ preventScroll: true });
 }
 
-function retryAttempt(now) {
+function retryAttempt(now, wallTime = Date.now()) {
   if (!state.finished) saveLastReplay(now);
   if (challenge && attemptStarted !== null) {
-    endRunAttempt(challenge, elapsedTime(now), false);
+    endRunAttempt(challenge, elapsedTime(now), false, wallTime);
     if (challenge.phase === 'failed') {
       closeSettings();
       state.finished = true;
@@ -1266,17 +1268,17 @@ function drawReplayView(now) {
   }
   const text = playback.label + ' · ' + formatTime(Math.floor(elapsed / 10));
   if (replayClock.textContent !== text) replayClock.textContent = text;
-  const live = { state, raceGhost, exitTransition, hazardFlash };
+  const live = { state, raceGhost, exitTransition, deathPop };
   state = playback.state;
   raceGhost = null;
   exitTransition = null;
-  hazardFlash = 0;
+  deathPop = null;
   try {
     fitRoomView();
     updateGateCountdown();
     draw(now);
   } finally {
-    ({ state, raceGhost, exitTransition, hazardFlash } = live);
+    ({ state, raceGhost, exitTransition, deathPop } = live);
   }
 }
 
@@ -1500,7 +1502,7 @@ document.addEventListener('visibilitychange', () => {
     return;
   }
   if (document.hidden) {
-    backgroundStartedAt = exitTransition || settings.open || customLibrary.open ? null : performance.now();
+    backgroundStartedAt = deathPop || exitTransition || settings.open || customLibrary.open ? null : performance.now();
     clearHeldControls();
   } else if (backgroundStartedAt !== null) {
     if (attemptStarted !== null) attemptStarted += performance.now() - backgroundStartedAt;
@@ -2217,6 +2219,68 @@ function drawRoomObjects(room) {
   if (room.burner) drawBurner(room.burner);
 }
 
+function retryAfterDeath(outcome, now, wallTime) {
+  retryAttempt(now, wallTime);
+  if (!state.finished) report(outcome === 'finishDestroyed' ? 'The finish was destroyed. Try again.' : 'Try again.');
+}
+
+function startDeathPop(outcome, now) {
+  playCue('death');
+  const wallTime = Date.now();
+  if (reducedMotion.matches) {
+    retryAfterDeath(outcome, now, wallTime);
+    return;
+  }
+  deathPop = { start: now, wallTime, outcome, done: false };
+  state.finished = true;
+  clearHeldControls();
+  header.inert = true;
+  gameLayout.inert = true;
+}
+
+function completeDeathPop(now) {
+  if (!deathPop || deathPop.done || now - deathPop.start < deathPopTime) return;
+  deathPop.done = true;
+  state.finished = false;
+  retryAfterDeath(deathPop.outcome, deathPop.start, deathPop.wallTime);
+}
+
+function drawDeathPop(player, now) {
+  if (deathPop.done) return;
+  const elapsed = Math.max(0, now - deathPop.start);
+  const cx = player.x + player.w / 2;
+  const cy = player.y + player.h / 2;
+  if (elapsed < 55 && deathPop.outcome !== 'fall') {
+    const swell = 1 + (elapsed / 55) * 0.16;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(swell, 2 - swell);
+    drawPlayer({ x: -player.w / 2, y: -player.h / 2, w: player.w, h: player.h }, true);
+    ctx.restore();
+    return;
+  }
+  const progress = Math.max(0, (elapsed - 55) / (deathPopTime - 55));
+  const burstX = Math.max(8, Math.min(state.width - 8, cx));
+  const burstY = Math.max(8, Math.min(roomHeight - 8, cy));
+  const spread = 1 - (1 - progress) ** 2;
+  ctx.save();
+  ctx.translate(burstX, burstY);
+  ctx.globalAlpha = (1 - progress) ** 1.4;
+  ctx.strokeStyle = palette.playerEdge;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 7 + 34 * spread, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let i = 0; i < 10; i++) {
+    const angle = (i + 0.5) * Math.PI / 5;
+    const radius = 6 + spread * (19 + 5 * (i % 4));
+    const size = (2.5 + i % 3) * (1 - progress * 0.55);
+    ctx.fillStyle = i % 3 === 0 ? palette.playerEdge : palette.player;
+    ctx.fillRect(Math.cos(angle) * radius, Math.sin(angle) * radius + 10 * progress ** 2 * state.gravityDir, size, size);
+  }
+  ctx.restore();
+}
+
 function startExitTransition(now) {
   const { sections, customKey, name } = state.level;
   const nextSection = state.section + 1 < (sections?.length ?? 0) ? state.section + 1 : null;
@@ -2451,17 +2515,17 @@ function draw(now) {
   if (!state.finishDestroyed) drawExitPortal(room.flag, now);
   if (state.choices?.[preview]) drawGhost(state.choices[preview]);
   drawRaceGhost(now);
-  drawExitingPlayer(player, room.flag, now, blinking);
+  if (deathPop) drawDeathPop(player, now);
+  else drawExitingPlayer(player, room.flag, now, blinking);
   const clue = room.circuit?.clues.find(({ x, y }) => Math.abs(player.x + player.w / 2 - x) <= 42 &&
     (y === undefined || Math.abs(player.y + player.h - y - 27) <= 54));
   const message = !state.finished && !state.choices ? clue?.text ?? '' : '';
   hint.hidden = !message;
   if (hint.textContent !== message) hint.textContent = message;
-  if (state.flash || hazardFlash) {
-    const hazard = hazardFlash > 0;
+  if (state.flash) {
     ctx.save();
-    ctx.globalAlpha = hazard ? hazardFlash * 0.9 : state.flash * 0.55;
-    ctx.fillStyle = hazard ? palette.red : palette.player;
+    ctx.globalAlpha = state.flash * 0.55;
+    ctx.fillStyle = palette.player;
     ctx.fillRect(0, 0, width, roomHeight);
     ctx.restore();
   }
@@ -2475,7 +2539,7 @@ function controlTime() {
 }
 
 function syncPlaytestTools() {
-  tasToolsToggle.hidden = !playtest || Boolean(playback) || state.finished;
+  tasToolsToggle.hidden = !playtest || Boolean(playback) || (state.finished && (!deathPop || deathPop.done));
   const wasHidden = playtestPanel.hidden;
   playtestPanel.hidden = tasToolsToggle.hidden || !toolsExpanded;
   if (wasHidden !== playtestPanel.hidden && playtestPanel.hasAttribute('data-docked')) fitRoomView();
@@ -2566,7 +2630,6 @@ function undoPlaytestStep() {
   playtest.events = rewindTrack(previous.events, previous.eventCount, previous.lastEvent);
   playtest.ghost = rewindTrack(previous.ghost, previous.ghostCount, previous.lastGhost);
   preview = '';
-  hazardFlash = 0;
   timePanel.toggleAttribute('data-attempt-started', attemptStarted !== null);
   fitRoomView();
   syncChoices();
@@ -2698,12 +2761,7 @@ function simulateFrame(now, movement) {
     report(state.lockFeedback);
     state.lockFeedback = '';
   }
-  if (outcome === 'fall' || outcome === 'hazard' || outcome === 'finishDestroyed') {
-    playCue('death');
-    retryAttempt(now);
-    if (outcome !== 'fall') hazardFlash = 0.28;
-    if (!state.finished) report(outcome === 'finishDestroyed' ? 'The finish was destroyed. Try again.' : 'Try again.');
-  }
+  if (outcome === 'fall' || outcome === 'hazard' || outcome === 'finishDestroyed') startDeathPop(outcome, now);
   if (outcome === 'finish') startExitTransition(now);
 }
 
@@ -2723,7 +2781,6 @@ function checkRunDeadline(now) {
 function frame(now) {
   const delta = Math.min(0.05, (now - last) / 1000);
   if (!playtest?.paused) accumulator += delta * (playtest?.speed ?? 1);
-  hazardFlash = Math.max(0, hazardFlash - delta);
   last = now;
   if (playSurface.hidden) {
     accumulator = 0;
@@ -2736,8 +2793,9 @@ function frame(now) {
     requestAnimationFrame(frame);
     return;
   }
+  completeDeathPop(now);
   completeExitTransition(now);
-  if (!exitTransition || exitTransition.done) checkRunDeadline(now);
+  if ((!deathPop || deathPop.done) && (!exitTransition || exitTransition.done)) checkRunDeadline(now);
   if (frameHold && now >= frameHold.next) {
     frameHold.next = now + controlRepeatInterval;
     if (!frameHold.action()) frameHold = null;
